@@ -1,0 +1,101 @@
+import type { Cliente, Pago, Pedido, Produccion, Producto, Sincronizable } from './modelos';
+
+/** Cuentas del negocio. Funciones puras: funcionan sin conexión y son fáciles de probar. */
+
+export const vivos = <T extends Sincronizable>(lista: T[]): T[] => lista.filter((r) => !r.eliminado);
+
+export const totalPedido = (p: Pedido): number => p.items.reduce((suma, i) => suma + i.cantidad * i.precioUnitario, 0);
+
+export const cantidadPedido = (p: Pedido): number => p.items.reduce((suma, i) => suma + i.cantidad, 0);
+
+/** Total pagado por pedido (ignora pagos eliminados). */
+export function pagadoPorPedido(pagos: Pago[]): Map<string, number> {
+  const mapa = new Map<string, number>();
+  for (const pago of vivos(pagos)) {
+    mapa.set(pago.pedidoId, (mapa.get(pago.pedidoId) ?? 0) + pago.monto);
+  }
+  return mapa;
+}
+
+/** Lo que falta por cobrar de un pedido. Un pedido cancelado no se cobra. */
+export function saldoPedido(p: Pedido, pagado: number): number {
+  return p.estado === 'CANCELADO' ? 0 : Math.max(0, totalPedido(p) - pagado);
+}
+
+export interface InventarioProducto {
+  producto: Producto;
+  /** Lasañas hechas que siguen en casa: producido − entregado. */
+  hechas: number;
+  /** Comprometidas en pedidos pendientes. */
+  encargadas: number;
+  /** Hechas − encargadas. Negativo = hay que cocinar más. */
+  disponibles: number;
+}
+
+export function inventario(productos: Producto[], producciones: Produccion[], pedidos: Pedido[]): InventarioProducto[] {
+  const producido = new Map<string, number>();
+  for (const m of vivos(producciones)) {
+    producido.set(m.productoId, (producido.get(m.productoId) ?? 0) + m.cantidad);
+  }
+  const entregado = new Map<string, number>();
+  const encargado = new Map<string, number>();
+  for (const p of vivos(pedidos)) {
+    const destino = p.estado === 'ENTREGADO' ? entregado : p.estado === 'PENDIENTE' ? encargado : null;
+    if (!destino) continue;
+    for (const i of p.items) {
+      destino.set(i.productoId, (destino.get(i.productoId) ?? 0) + i.cantidad);
+    }
+  }
+  return vivos(productos)
+    .map((producto) => {
+      const hechas = (producido.get(producto.id) ?? 0) - (entregado.get(producto.id) ?? 0);
+      const encargadas = encargado.get(producto.id) ?? 0;
+      return { producto, hechas, encargadas, disponibles: hechas - encargadas };
+    })
+    .filter((f) => f.producto.activo || f.hechas !== 0 || f.encargadas !== 0)
+    .sort((a, b) => a.producto.nombre.localeCompare(b.producto.nombre));
+}
+
+export interface Deudor {
+  cliente: Cliente;
+  saldo: number;
+  pedidos: number;
+}
+
+/** Clientes con saldo pendiente, de mayor a menor deuda. */
+export function deudores(clientes: Cliente[], pedidos: Pedido[], pagos: Pago[]): Deudor[] {
+  const pagado = pagadoPorPedido(pagos);
+  const porCliente = new Map<string, { saldo: number; pedidos: number }>();
+  for (const p of vivos(pedidos)) {
+    const saldo = saldoPedido(p, pagado.get(p.id) ?? 0);
+    if (saldo <= 0) continue;
+    const acum = porCliente.get(p.clienteId) ?? { saldo: 0, pedidos: 0 };
+    acum.saldo += saldo;
+    acum.pedidos += 1;
+    porCliente.set(p.clienteId, acum);
+  }
+  const resultado: Deudor[] = [];
+  for (const cliente of clientes) {
+    const acum = porCliente.get(cliente.id);
+    if (acum) resultado.push({ cliente, ...acum });
+  }
+  return resultado.sort((a, b) => b.saldo - a.saldo);
+}
+
+export interface Resumen {
+  hechas: number;
+  encargadas: number;
+  disponibles: number;
+  porCobrar: number;
+}
+
+export function resumen(inv: InventarioProducto[], deudas: Deudor[]): Resumen {
+  const hechas = inv.reduce((s, f) => s + f.hechas, 0);
+  const encargadas = inv.reduce((s, f) => s + f.encargadas, 0);
+  return {
+    hechas,
+    encargadas,
+    disponibles: hechas - encargadas,
+    porCobrar: deudas.reduce((s, d) => s + d.saldo, 0),
+  };
+}

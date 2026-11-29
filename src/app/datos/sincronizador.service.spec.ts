@@ -1,0 +1,100 @@
+import { TestBed } from '@angular/core/testing';
+
+import { Almacen } from './almacen.service';
+import type { CambiosSync, Cliente } from './modelos';
+import { PERSISTENCIA, PersistenciaEnMemoria } from './persistencia';
+import { Sincronizador } from './sincronizador.service';
+
+const config = { url: 'https://postres.example', usuario: 'mor', clave: 'secreta' };
+
+function respuesta(status: number, cuerpo: unknown = {}): Response {
+  return new Response(JSON.stringify(cuerpo), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+describe('Sincronizador', () => {
+  let persistencia: PersistenciaEnMemoria;
+  let almacen: Almacen;
+  let sync: Sincronizador;
+  let fetchFalso: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    persistencia = new PersistenciaEnMemoria();
+    TestBed.configureTestingModule({ providers: [{ provide: PERSISTENCIA, useValue: persistencia }] });
+    almacen = TestBed.inject(Almacen);
+    sync = TestBed.inject(Sincronizador);
+    await almacen.listo;
+    await sync.guardarConfig(config);
+    fetchFalso = vi.fn();
+    vi.stubGlobal('fetch', fetchFalso);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('si el servidor no responde, el cambio queda guardado en el celular y en cola', async () => {
+    fetchFalso.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+    await sync.sincronizar();
+
+    expect(sync.estado()).toBe('sin-conexion');
+    expect(almacen.cantidadPendientes()).toBe(1);
+    expect((persistencia.datos.get('clientes') as Cliente[])[0].nombre).toBe('Ana');
+    expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c1'] });
+  });
+
+  it('cuando el servidor responde, envía la cola, la vacía y baja lo nuevo', async () => {
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+    const remoto: CambiosSync = {
+      servidorHora: '2026-11-28T15:00:00Z',
+      clientes: [{ id: 'c2', nombre: 'Luis', actualizadoEn: '2026-11-28T14:00:00Z', eliminado: false }],
+    };
+    fetchFalso.mockResolvedValueOnce(respuesta(200, { guardados: 1 })).mockResolvedValueOnce(respuesta(200, remoto));
+
+    await sync.sincronizar();
+
+    const [urlPost, opcionesPost] = fetchFalso.mock.calls[0];
+    expect(urlPost).toBe('https://postres.example/api/sync');
+    expect(opcionesPost.method).toBe('POST');
+    expect(opcionesPost.headers.Authorization).toBe('Basic ' + btoa('mor:secreta'));
+    expect(JSON.parse(opcionesPost.body).clientes[0].nombre).toBe('Ana');
+    expect(sync.estado()).toBe('al-dia');
+    expect(almacen.cantidadPendientes()).toBe(0);
+    expect(
+      almacen
+        .clientes()
+        .map((c) => c.nombre)
+        .sort(),
+    ).toEqual(['Ana', 'Luis']);
+    expect(persistencia.datos.get('cursor')).toBe('2026-11-28T15:00:00Z');
+  });
+
+  it('la siguiente descarga pide solo lo cambiado desde el cursor', async () => {
+    fetchFalso.mockResolvedValue(respuesta(200, { servidorHora: '2026-11-28T15:00:00Z' }));
+    await sync.sincronizar();
+    await sync.sincronizar();
+
+    expect(fetchFalso.mock.calls[1][0]).toBe(
+      'https://postres.example/api/sync?desde=' + encodeURIComponent('2026-11-28T15:00:00Z'),
+    );
+  });
+
+  it('una versión vieja del servidor no pisa una edición local más nueva', async () => {
+    const local = await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana nueva' });
+    await almacen.aplicarRemotos({
+      clientes: [{ id: 'c1', nombre: 'Ana vieja', actualizadoEn: '2000-01-01T00:00:00Z', eliminado: false }],
+    });
+
+    expect(almacen.buscar('clientes', 'c1')).toEqual(local);
+    expect(almacen.cantidadPendientes()).toBe(1);
+  });
+
+  it('clave incorrecta se informa y no vacía la cola', async () => {
+    fetchFalso.mockResolvedValue(respuesta(401));
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+
+    await sync.sincronizar();
+
+    expect(sync.estado()).toBe('error-clave');
+    expect(almacen.cantidadPendientes()).toBe(1);
+  });
+});
