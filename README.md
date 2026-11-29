@@ -40,4 +40,5 @@ npx cap open android     # abre Android Studio
 En Android Studio: **Build → Build App Bundle(s) / APK(s) → Build APK(s)**. Copia el `.apk` al celular e instálalo
 (Android pedirá permitir "instalar apps de origen desconocido").
 
-En la app: **Ajustes** → dirección `https://<tu-dominio>.up.railway.app`, usuario y clave → **Guardar y probar**.
+En la app: **Ajustes** → dirección `https://backend-production-000b40eb.up.railway.app`, usuario `mor` y la clave
+configurada en Railway (`APP_CLAVE`) → **Guardar y probar**.
