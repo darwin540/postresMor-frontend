@@ -1,208 +1,197 @@
-import { Component, computed, inject } from '@angular/core';
-import {
-  AlertController,
-  IonButton,
-  IonButtons,
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardSubtitle,
-  IonCardTitle,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonListHeader,
-  IonNote,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/angular';
+import { Component, computed, inject, signal } from '@angular/core';
+import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonToolbar } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { add, createOutline, removeCircleOutline, trashOutline } from 'ionicons/icons';
+import {
+  add,
+  addCircleOutline,
+  createOutline,
+  removeCircleOutline,
+  restaurantOutline,
+  trashOutline,
+} from 'ionicons/icons';
 
 import { EstadoSyncComponent } from '../componentes/estado-sync.component';
+import { Hojas } from '../componentes/hojas.service';
+import { MarcaComponent } from '../componentes/marca.component';
+import { Acciones } from '../datos/acciones.service';
 import { Almacen } from '../datos/almacen.service';
-import { dinero, fechaCorta, hoy, nuevoId } from '../datos/formato';
+import { dinero, fechaRelativa, nuevoId } from '../datos/formato';
 import type { Produccion, Producto } from '../datos/modelos';
 import { Negocio } from '../datos/negocio.service';
 
 @Component({
   selector: 'app-inventario',
-  imports: [
-    EstadoSyncComponent,
-    IonButton,
-    IonButtons,
-    IonCard,
-    IonCardContent,
-    IonCardHeader,
-    IonCardSubtitle,
-    IonCardTitle,
-    IonContent,
-    IonHeader,
-    IonIcon,
-    IonItem,
-    IonLabel,
-    IonList,
-    IonListHeader,
-    IonNote,
-    IonTitle,
-    IonToolbar,
-  ],
+  imports: [EstadoSyncComponent, MarcaComponent, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonToolbar],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary">
-        <ion-title>Inventario</ion-title>
+    <ion-header class="ion-no-border">
+      <ion-toolbar>
+        <app-marca titulo="Inventario" />
         <ion-buttons slot="end"><app-estado-sync /></ion-buttons>
       </ion-toolbar>
     </ion-header>
 
     <ion-content>
       @for (f of negocio.inventario(); track f.producto.id) {
-        <ion-card>
-          <ion-card-header>
-            <ion-card-title (click)="editarProducto(f.producto)">
-              {{ f.producto.nombre }} <ion-icon name="create-outline" class="lapiz"></ion-icon>
-            </ion-card-title>
-            <ion-card-subtitle
-              >{{ dinero(f.producto.precio) }}{{ f.producto.activo ? '' : ' · No se vende' }}</ion-card-subtitle
+        <div class="tarjeta producto" [class.inactivo]="!f.producto.activo">
+          <div class="fila">
+            <div class="crece">
+              <div class="nombre">{{ f.producto.nombre }}</div>
+              <div class="detalle">{{ dinero(f.producto.precio) }}{{ f.producto.activo ? '' : ' · No se vende' }}</div>
+            </div>
+            <ion-button fill="clear" color="medium" (click)="editarProducto(f.producto)" aria-label="Editar producto">
+              <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+            </ion-button>
+          </div>
+
+          <div class="cifras">
+            <div class="cifra">
+              <strong>{{ f.hechas }}</strong><span>Hechas</span>
+            </div>
+            <div class="cifra">
+              <strong>{{ f.encargadas }}</strong><span>Encargadas</span>
+            </div>
+            <div class="cifra" [class.falta]="f.disponibles < 0" [class.libre]="f.disponibles > 0">
+              <strong>{{ f.disponibles < 0 ? -f.disponibles : f.disponibles }}</strong>
+              <span>{{ f.disponibles < 0 ? 'Faltan' : 'Libres' }}</span>
+            </div>
+          </div>
+
+          <div class="acciones">
+            <ion-button color="tertiary" (click)="acciones.registrarProduccion(f.producto.id, 1, 'PRODUCCION')">
+              <ion-icon slot="start" name="add"></ion-icon>1
+            </ion-button>
+            <ion-button color="tertiary" fill="outline" (click)="hojas.produccion('PRODUCCION', f.producto.id)">
+              Hice varias
+            </ion-button>
+            <ion-button
+              color="medium"
+              fill="outline"
+              (click)="hojas.produccion('AJUSTE', f.producto.id)"
+              aria-label="Ajuste"
             >
-          </ion-card-header>
-          <ion-card-content>
-            <div class="cifras">
-              <div>
-                <strong>{{ f.hechas }}</strong><span>Hechas</span>
-              </div>
-              <div>
-                <strong>{{ f.encargadas }}</strong><span>Encargadas</span>
-              </div>
-              <div [class.falta]="f.disponibles < 0">
-                <strong>{{ f.disponibles }}</strong><span>{{ f.disponibles < 0 ? 'Faltan' : 'Libres' }}</span>
-              </div>
-            </div>
-            <div class="botones">
-              <ion-button (click)="registrar(f.producto, 'PRODUCCION')">
-                <ion-icon name="add" slot="start"></ion-icon>Hice lasañas
-              </ion-button>
-              <ion-button fill="outline" color="medium" (click)="registrar(f.producto, 'AJUSTE')">
-                <ion-icon name="remove-circle-outline" slot="start"></ion-icon>Ajuste
-              </ion-button>
-            </div>
-          </ion-card-content>
-        </ion-card>
+              <ion-icon slot="icon-only" name="remove-circle-outline"></ion-icon>
+            </ion-button>
+          </div>
+        </div>
       } @empty {
-        <div class="ion-padding">
-          <p>Aún no hay productos. Crea uno por cada tipo de lasaña que vendes, con su precio.</p>
+        <div class="vacio">
+          <ion-icon name="restaurant-outline"></ion-icon>
+          <p>Crea un producto por cada tipo de lasaña que vendes, con su precio.</p>
         </div>
       }
 
-      <div class="ion-padding">
-        <ion-button expand="block" fill="outline" (click)="editarProducto()">Nuevo producto</ion-button>
+      <div class="ion-padding-horizontal">
+        <ion-button expand="block" fill="outline" (click)="editarProducto()">
+          <ion-icon slot="start" name="add-circle-outline"></ion-icon>Nuevo producto
+        </ion-button>
       </div>
 
-      <ion-list>
-        <ion-list-header><ion-label>Historial</ion-label></ion-list-header>
-        @for (m of historial(); track m.id) {
-          <ion-item>
-            <ion-label>
-              <h2>{{ m.cantidad > 0 ? '+' : '' }}{{ m.cantidad }} {{ negocio.nombreProducto(m.productoId) }}</h2>
-              <p>
-                {{ m.tipo === 'PRODUCCION' ? 'Hechas' : 'Ajuste' }} · {{ fechaCorta(m.fecha)
+      @if (historial().length) {
+        <div class="seccion"><span>Movimientos recientes</span></div>
+        @for (m of historialVisible(); track m.id) {
+          <div class="tarjeta fila mov">
+            <span class="signo" [class.menos]="m.cantidad < 0">{{ m.cantidad > 0 ? '+' : '' }}{{ m.cantidad }}</span>
+            <div class="crece">
+              <div class="nombre">{{ negocio.nombreProducto(m.productoId) }}</div>
+              <div class="detalle">
+                {{ m.tipo === 'PRODUCCION' ? 'Hechas' : 'Ajuste' }} · {{ fechaRelativa(m.fecha).texto
                 }}{{ m.notas ? ' · ' + m.notas : '' }}
-              </p>
-            </ion-label>
-            <ion-button slot="end" fill="clear" color="danger" (click)="borrarMovimiento(m)" aria-label="Borrar">
-              <ion-icon name="trash-outline"></ion-icon>
+              </div>
+            </div>
+            <ion-button fill="clear" color="medium" (click)="borrarMovimiento(m)" aria-label="Borrar">
+              <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
             </ion-button>
-          </ion-item>
-        } @empty {
-          <ion-item><ion-note>Sin movimientos.</ion-note></ion-item>
+          </div>
         }
-      </ion-list>
+        @if (historial().length > historialVisible().length) {
+          <ion-button fill="clear" expand="block" (click)="verTodo.set(true)">Ver más</ion-button>
+        }
+      }
     </ion-content>
   `,
   styles: `
+    .producto.inactivo {
+      opacity: 0.65;
+    }
     .cifras {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      text-align: center;
-      margin-bottom: 12px;
+      gap: 8px;
+      margin-top: 10px;
     }
-    .cifras div {
+    .cifra {
+      background: var(--pm-crema);
+      border-radius: 14px;
+      padding: 8px 4px;
+      text-align: center;
       display: flex;
       flex-direction: column;
     }
-    .cifras strong {
-      font-size: 1.8rem;
-      color: var(--ion-text-color);
+    .cifra strong {
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: var(--pm-morado);
+      line-height: 1.1;
     }
-    .cifras .falta strong {
+    .cifra span {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ion-color-medium);
+    }
+    .cifra.falta {
+      background: var(--pm-fucsia-suave);
+    }
+    .cifra.falta strong,
+    .cifra.falta span {
+      color: var(--pm-fucsia);
+    }
+    .cifra.libre {
+      background: var(--pm-turquesa-suave);
+    }
+    .cifra.libre strong,
+    .cifra.libre span {
+      color: var(--pm-turquesa);
+    }
+    .acciones ion-button:last-child {
+      flex: 0 0 52px;
+    }
+    .mov {
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+    .signo {
+      min-width: 44px;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--pm-turquesa);
+    }
+    .signo.menos {
       color: var(--ion-color-danger);
-    }
-    .botones {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .lapiz {
-      font-size: 1rem;
-      vertical-align: middle;
-      opacity: 0.6;
     }
   `,
 })
 export class InventarioPage {
   readonly negocio = inject(Negocio);
+  readonly acciones = inject(Acciones);
+  readonly hojas = inject(Hojas);
   private readonly almacen = inject(Almacen);
   private readonly alertas = inject(AlertController);
 
-  readonly historial = computed(() => this.negocio.producciones().slice(0, 30));
+  readonly verTodo = signal(false);
+  readonly historial = this.negocio.producciones;
+  readonly historialVisible = computed(() => this.historial().slice(0, this.verTodo() ? 100 : 8));
   readonly dinero = dinero;
-  readonly fechaCorta = fechaCorta;
+  readonly fechaRelativa = fechaRelativa;
 
   constructor() {
-    addIcons({ add, createOutline, removeCircleOutline, trashOutline });
-  }
-
-  async registrar(producto: Producto, tipo: Produccion['tipo']): Promise<void> {
-    const esProduccion = tipo === 'PRODUCCION';
-    const alerta = await this.alertas.create({
-      header: esProduccion ? `¿Cuántas ${producto.nombre} hiciste?` : `Ajuste de ${producto.nombre}`,
-      message: esProduccion ? undefined : 'Usa un número negativo para restar (ej. -1 si se dañó una).',
-      inputs: [
-        {
-          name: 'cantidad',
-          type: 'number',
-          placeholder: esProduccion ? 'Cantidad' : 'Ej. -1',
-          min: esProduccion ? 1 : undefined,
-        },
-        { name: 'notas', type: 'text', placeholder: 'Nota (opcional)' },
-      ],
-      buttons: [
-        { text: 'Cancelar', role: 'cancel' },
-        { text: 'Guardar', role: 'confirm' },
-      ],
-    });
-    await alerta.present();
-    const { role, data } = await alerta.onDidDismiss<{ values: { cantidad: string; notas: string } }>();
-    const cantidad = Math.trunc(Number(data?.values.cantidad));
-    if (role !== 'confirm' || !cantidad || (esProduccion && cantidad < 0)) return;
-    await this.almacen.guardar('producciones', {
-      id: nuevoId(),
-      productoId: producto.id,
-      cantidad,
-      tipo,
-      fecha: hoy(),
-      notas: data?.values.notas.trim() || null,
-    });
+    addIcons({ add, addCircleOutline, createOutline, removeCircleOutline, restaurantOutline, trashOutline });
   }
 
   async editarProducto(producto?: Producto): Promise<void> {
     const alerta = await this.alertas.create({
       header: producto ? 'Editar producto' : 'Nuevo producto',
       inputs: [
-        { name: 'nombre', type: 'text', placeholder: 'Nombre (ej. Boloñesa grande)', value: producto?.nombre },
+        { name: 'nombre', type: 'text', placeholder: 'Nombre (ej. Lasaña boloñesa)', value: producto?.nombre },
         { name: 'precio', type: 'number', placeholder: 'Precio', value: producto?.precio },
       ],
       buttons: [
@@ -220,6 +209,9 @@ export class InventarioPage {
     const { role, data } = await alerta.onDidDismiss<{ values: { nombre: string; precio: string } }>();
     if (role === 'destructive' && producto) {
       await this.almacen.eliminar('productos', producto.id);
+      await this.acciones.avisar(`${producto.nombre} eliminado`, () =>
+        this.almacen.guardar('productos', { ...producto, eliminado: false }),
+      );
       return;
     }
     if (role === 'alternar' && producto) {
@@ -235,20 +227,13 @@ export class InventarioPage {
       precio,
       activo: producto?.activo ?? true,
     });
+    await this.acciones.avisar(producto ? 'Producto actualizado' : `${nombre} creado`);
   }
 
   async borrarMovimiento(m: Produccion): Promise<void> {
-    const alerta = await this.alertas.create({
-      header: 'Borrar movimiento',
-      message: `¿Borrar ${m.cantidad} ${this.negocio.nombreProducto(m.productoId)} del ${fechaCorta(m.fecha)}?`,
-      buttons: [
-        { text: 'No', role: 'cancel' },
-        { text: 'Borrar', role: 'confirm' },
-      ],
-    });
-    await alerta.present();
-    if ((await alerta.onDidDismiss()).role === 'confirm') {
-      await this.almacen.eliminar('producciones', m.id);
-    }
+    await this.almacen.eliminar('producciones', m.id);
+    await this.acciones.avisar('Movimiento borrado', () =>
+      this.almacen.guardar('producciones', { ...m, eliminado: false }),
+    );
   }
 }

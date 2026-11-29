@@ -1,12 +1,92 @@
-// For information on how to create your own theme, please refer to:
-// https://ionicframework.com/docs/theming/
+// Tema de Postres Mor: colores tomados del logo.
+// Modo claro siempre (el logo y la marca están pensados sobre fondo crema).
 
-// Colores de Postres Mor (terracota, como una lasaña al horno).
 :root {
-  --ion-color-primary: #b5452a;
-  --ion-color-primary-rgb: 181, 69, 42;
+  --ion-color-primary: #d6156f;
+  --ion-color-primary-rgb: 214, 21, 111;
   --ion-color-primary-contrast: #ffffff;
   --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #9f3d25;
-  --ion-color-primary-tint: #bc583f;
+  --ion-color-primary-shade: #bc1262;
+  --ion-color-primary-tint: #da2c7d;
+
+  --ion-color-secondary: #4b1248;
+  --ion-color-secondary-rgb: 75, 18, 72;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #42103f;
+  --ion-color-secondary-tint: #5d2a5a;
+
+  --ion-color-tertiary: #0f7f82;
+  --ion-color-tertiary-rgb: 15, 127, 130;
+  --ion-color-tertiary-contrast: #ffffff;
+  --ion-color-tertiary-contrast-rgb: 255, 255, 255;
+  --ion-color-tertiary-shade: #0d7072;
+  --ion-color-tertiary-tint: #278c8e;
+
+  --ion-color-warning: #f5b42a;
+  --ion-color-warning-rgb: 245, 180, 42;
+  --ion-color-warning-contrast: #3b1238;
+  --ion-color-warning-contrast-rgb: 59, 18, 56;
+  --ion-color-warning-shade: #d89e25;
+  --ion-color-warning-tint: #f6bc3f;
+
+  --ion-color-success: #1d7a50;
+  --ion-color-success-rgb: 29, 122, 80;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #1a6b46;
+  --ion-color-success-tint: #348762;
+
+  --ion-color-danger: #d33a3a;
+  --ion-color-danger-rgb: 211, 58, 58;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #ba3333;
+  --ion-color-danger-tint: #d74e4e;
+
+  --ion-color-light: #fdf4eb;
+  --ion-color-light-rgb: 253, 244, 235;
+  --ion-color-light-contrast: #3b1238;
+  --ion-color-light-contrast-rgb: 59, 18, 56;
+  --ion-color-light-shade: #dfd7cf;
+  --ion-color-light-tint: #fdf5ed;
+
+  --ion-color-medium: #7a6375;
+  --ion-color-medium-rgb: 122, 99, 117;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-medium-contrast-rgb: 255, 255, 255;
+  --ion-color-medium-shade: #6b5767;
+  --ion-color-medium-tint: #877383;
+
+  --ion-color-dark: #3b1238;
+  --ion-color-dark-rgb: 59, 18, 56;
+  --ion-color-dark-contrast: #ffffff;
+  --ion-color-dark-contrast-rgb: 255, 255, 255;
+  --ion-color-dark-shade: #341031;
+  --ion-color-dark-tint: #4f2a4c;
+
+  // Colores de marca para usar directo en estilos.
+  --pm-fucsia: #d6156f;
+  --pm-fucsia-suave: #fde3ef;
+  --pm-morado: #4b1248;
+  --pm-morado-suave: #f1e4f0;
+  --pm-turquesa: #0f7f82;
+  --pm-turquesa-suave: #dff3f3;
+  --pm-amarillo: #f5b42a;
+  --pm-amarillo-suave: #fff1d1;
+  --pm-crema: #fdf4eb;
+
+  --ion-background-color: #fdf4eb;
+  --ion-background-color-rgb: 253, 244, 235;
+  --ion-text-color: #3b1238;
+  --ion-text-color-rgb: 59, 18, 56;
+  --ion-toolbar-background: #fdf4eb;
+  --ion-toolbar-color: #4b1248;
+  --ion-tab-bar-background: #ffffff;
+  --ion-tab-bar-color: #7a6375;
+  --ion-tab-bar-color-selected: #d6156f;
+  --ion-item-background: #ffffff;
+  --ion-card-background: #ffffff;
+  --ion-border-color: #f0e2d6;
+  --ion-font-family: 'Nunito Variable', 'Nunito', system-ui, sans-serif;
 }

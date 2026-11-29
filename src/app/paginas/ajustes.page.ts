@@ -12,10 +12,10 @@ import {
   IonListHeader,
   IonNote,
   IonSpinner,
-  IonTitle,
   IonToolbar,
 } from '@ionic/angular';
 
+import { MarcaComponent } from '../componentes/marca.component';
 import { Almacen } from '../datos/almacen.service';
 import { Sincronizador } from '../datos/sincronizador.service';
 
@@ -32,6 +32,7 @@ const TEXTO_ESTADO = {
   selector: 'app-ajustes',
   imports: [
     FormsModule,
+    MarcaComponent,
     IonButton,
     IonContent,
     IonHeader,
@@ -43,12 +44,11 @@ const TEXTO_ESTADO = {
     IonListHeader,
     IonNote,
     IonSpinner,
-    IonTitle,
     IonToolbar,
   ],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary"><ion-title>Ajustes</ion-title></ion-toolbar>
+    <ion-header class="ion-no-border">
+      <ion-toolbar><app-marca titulo="Ajustes" subtitulo="Conexión con el servidor" /></ion-toolbar>
     </ion-header>
 
     <ion-content>

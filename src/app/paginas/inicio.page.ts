@@ -1,49 +1,49 @@
 import { Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
-  IonBadge,
+  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonListHeader,
-  IonNote,
+  IonIcon,
   IonRefresher,
   IonRefresherContent,
-  IonTitle,
   IonToolbar,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { addCircle, cashOutline, logoWhatsapp, restaurantOutline, sparklesOutline } from 'ionicons/icons';
 
 import { EstadoSyncComponent } from '../componentes/estado-sync.component';
-import { dinero, fechaCorta, hoy } from '../datos/formato';
+import { Hojas } from '../componentes/hojas.service';
+import { MarcaComponent } from '../componentes/marca.component';
+import { TarjetaPedidoComponent } from '../componentes/tarjeta-pedido.component';
+import type { Deudor } from '../datos/calculos';
+import { colorAvatar, dinero, enlaceWhatsapp, iniciales, primerNombre } from '../datos/formato';
 import { Negocio } from '../datos/negocio.service';
 import { Sincronizador } from '../datos/sincronizador.service';
+
+const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
 
 @Component({
   selector: 'app-inicio',
   imports: [
     RouterLink,
     EstadoSyncComponent,
-    IonBadge,
+    MarcaComponent,
+    TarjetaPedidoComponent,
+    IonButton,
     IonButtons,
     IonContent,
     IonHeader,
-    IonItem,
-    IonLabel,
-    IonList,
-    IonListHeader,
-    IonNote,
+    IonIcon,
     IonRefresher,
     IonRefresherContent,
-    IonTitle,
     IonToolbar,
   ],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary">
-        <ion-title>Postres Mor</ion-title>
+    <ion-header class="ion-no-border">
+      <ion-toolbar>
+        <app-marca [titulo]="saludo()" [subtitulo]="fechaHoy" />
         <ion-buttons slot="end"><app-estado-sync /></ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -53,108 +53,247 @@ import { Sincronizador } from '../datos/sincronizador.service';
         <ion-refresher-content></ion-refresher-content>
       </ion-refresher>
 
-      <div class="tarjetas">
-        <a class="tarjeta" routerLink="/tabs/inventario">
-          <span class="numero">{{ resumen().hechas }}</span>
-          <span class="etiqueta">Hechas</span>
-        </a>
-        <a class="tarjeta" routerLink="/tabs/pedidos">
-          <span class="numero">{{ resumen().encargadas }}</span>
-          <span class="etiqueta">Encargadas</span>
-        </a>
-        <a class="tarjeta" routerLink="/tabs/inventario" [class.alerta]="resumen().disponibles < 0">
-          <span class="numero">{{ resumen().disponibles }}</span>
-          <span class="etiqueta">{{ resumen().disponibles < 0 ? 'Faltan por hacer' : 'Disponibles' }}</span>
-        </a>
-        <div class="tarjeta">
-          <span class="numero dinero">{{ dinero(resumen().porCobrar) }}</span>
-          <span class="etiqueta">Por cobrar</span>
-        </div>
+      <!-- Acciones principales -->
+      <div class="rapidas">
+        <button type="button" class="grande" routerLink="/pedido/nuevo">
+          <ion-icon name="add-circle"></ion-icon>
+          <span>Nuevo pedido</span>
+        </button>
+        <button type="button" class="mediana turquesa" (click)="hiceLasanas()">
+          <ion-icon name="restaurant-outline"></ion-icon>
+          <span>Hice lasañas</span>
+        </button>
+        <button
+          type="button"
+          class="mediana amarillo"
+          routerLink="/tabs/pedidos"
+          [queryParams]="{ filtro: 'POR_COBRAR' }"
+        >
+          <ion-icon name="cash-outline"></ion-icon>
+          <span>Cobrar</span>
+        </button>
       </div>
 
-      <ion-list>
-        <ion-list-header><ion-label>Próximas entregas</ion-label></ion-list-header>
-        @for (v of proximas(); track v.pedido.id) {
-          <ion-item [routerLink]="['/pedido', v.pedido.id]" detail>
-            <ion-label>
-              <h2>{{ v.cliente?.nombre }}</h2>
-              <p>{{ v.cantidad }} lasaña{{ v.cantidad === 1 ? '' : 's' }} · {{ fechaCorta(v.pedido.fechaEntrega) }}</p>
-            </ion-label>
-            @if (v.pedido.fechaEntrega && v.pedido.fechaEntrega < hoy) {
-              <ion-badge color="danger" slot="end">Atrasado</ion-badge>
-            } @else if (v.pedido.fechaEntrega === hoy) {
-              <ion-badge color="warning" slot="end">Hoy</ion-badge>
-            }
-          </ion-item>
-        } @empty {
-          <ion-item><ion-note>No hay encargos pendientes.</ion-note></ion-item>
-        }
-      </ion-list>
+      <!-- Resumen -->
+      <div class="cifras">
+        <a class="cifra" routerLink="/tabs/inventario">
+          <strong>{{ resumen().hechas }}</strong><span>Hechas</span>
+        </a>
+        <a class="cifra" routerLink="/tabs/pedidos">
+          <strong>{{ resumen().encargadas }}</strong><span>Encargadas</span>
+        </a>
+        <a class="cifra" routerLink="/tabs/inventario" [class.falta]="resumen().disponibles < 0">
+          <strong>{{ resumen().disponibles < 0 ? -resumen().disponibles : resumen().disponibles }}</strong>
+          <span>{{ resumen().disponibles < 0 ? 'Faltan por hacer' : 'Libres' }}</span>
+        </a>
+      </div>
+      <div class="por-cobrar tarjeta">
+        <span>Por cobrar</span>
+        <strong>{{ dinero(resumen().porCobrar) }}</strong>
+      </div>
 
-      <ion-list>
-        <ion-list-header><ion-label>Quién me debe</ion-label></ion-list-header>
-        @for (d of negocio.deudores(); track d.cliente.id) {
-          <ion-item [routerLink]="['/cliente', d.cliente.id]" detail>
-            <ion-label>
-              <h2>{{ d.cliente.nombre }}</h2>
-              <p>{{ d.pedidos }} pedido{{ d.pedidos === 1 ? '' : 's' }} con saldo</p>
-            </ion-label>
-            <ion-note slot="end" color="danger">{{ dinero(d.saldo) }}</ion-note>
-          </ion-item>
-        } @empty {
-          <ion-item><ion-note>Nadie te debe. 🎉</ion-note></ion-item>
+      <!-- Entregas -->
+      <div class="seccion">
+        <span>Por entregar</span>
+        @if (pendientes().length) {
+          <span class="contador">{{ pendientes().length }}</span>
         }
-      </ion-list>
+      </div>
+      @for (v of pendientes().slice(0, 6); track v.pedido.id) {
+        <app-tarjeta-pedido [vista]="v" />
+      } @empty {
+        <div class="vacio">
+          <ion-icon name="sparkles-outline"></ion-icon>
+          <p>No tienes entregas pendientes.</p>
+          <ion-button fill="outline" routerLink="/pedido/nuevo">Anotar un pedido</ion-button>
+        </div>
+      }
+      @if (pendientes().length > 6) {
+        <ion-button fill="clear" expand="block" routerLink="/tabs/pedidos"
+          >Ver los {{ pendientes().length }} pedidos</ion-button
+        >
+      }
+
+      <!-- Deudores -->
+      @if (negocio.deudores().length) {
+        <div class="seccion">
+          <span>Quién me debe</span>
+          <span class="contador">{{ negocio.deudores().length }}</span>
+        </div>
+        @for (d of negocio.deudores(); track d.cliente.id) {
+          <div
+            class="tarjeta tocable"
+            role="button"
+            tabindex="0"
+            (click)="verCliente(d)"
+            (keydown.enter)="verCliente(d)"
+          >
+            <div class="fila">
+              <div class="avatar" [style.background]="colorAvatar(d.cliente.nombre)">
+                {{ iniciales(d.cliente.nombre) }}
+              </div>
+              <div class="crece">
+                <div class="nombre">{{ d.cliente.nombre }}</div>
+                <div class="detalle">{{ d.pedidos }} pedido{{ d.pedidos === 1 ? '' : 's' }} sin pagar completo</div>
+              </div>
+              <strong class="debe">{{ dinero(d.saldo) }}</strong>
+            </div>
+            <div class="acciones">
+              <ion-button fill="outline" color="primary" (click)="cobrar(d, $event)">
+                <ion-icon slot="start" name="cash-outline"></ion-icon>Cobrar
+              </ion-button>
+              @if (d.cliente.telefono) {
+                <ion-button
+                  fill="outline"
+                  color="success"
+                  [href]="recordatorio(d)"
+                  target="_blank"
+                  (click)="$event.stopPropagation()"
+                >
+                  <ion-icon slot="start" name="logo-whatsapp"></ion-icon>Recordar
+                </ion-button>
+              }
+            </div>
+          </div>
+        }
+      }
     </ion-content>
   `,
   styles: `
-    .tarjetas {
+    .rapidas {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      padding: 16px;
+      gap: 10px;
+      padding: 8px 16px 4px;
     }
-    .tarjeta {
+    .rapidas button {
+      border: 0;
+      border-radius: 20px;
+      color: #fff;
+      font: inherit;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px;
+      box-shadow: 0 4px 14px rgba(75, 18, 72, 0.15);
+    }
+    .rapidas button:active {
+      transform: scale(0.97);
+    }
+    .rapidas ion-icon {
+      font-size: 1.6rem;
+    }
+    .grande {
+      grid-column: span 2;
+      background: linear-gradient(135deg, #d6156f, #9c1a7a);
+      font-size: 1.25rem;
+      justify-content: center;
+      padding: 20px !important;
+    }
+    .grande ion-icon {
+      font-size: 2rem !important;
+    }
+    .turquesa {
+      background: linear-gradient(135deg, #12a0a3, #0f7f82);
+    }
+    .amarillo {
+      background: linear-gradient(135deg, #f7c04a, #e89a12);
+      color: #3b1238 !important;
+    }
+    .cifras {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding: 14px 16px 10px;
+    }
+    .cifra {
+      background: #fff;
+      border-radius: 18px;
+      padding: 12px 8px;
+      text-align: center;
+      text-decoration: none;
+      box-shadow: 0 2px 10px rgba(75, 18, 72, 0.07);
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      padding: 16px;
-      border-radius: 14px;
-      background: var(--ion-color-light);
-      color: var(--ion-text-color);
-      text-decoration: none;
     }
-    .tarjeta.alerta {
-      background: var(--ion-color-danger);
-      color: var(--ion-color-danger-contrast);
-    }
-    .numero {
-      font-size: 2rem;
-      font-weight: 700;
+    .cifra strong {
+      font-size: 1.9rem;
+      font-weight: 800;
+      color: var(--pm-morado);
       line-height: 1.1;
     }
-    .numero.dinero {
-      font-size: 1.4rem;
+    .cifra span {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--ion-color-medium);
     }
-    .etiqueta {
-      font-size: 0.9rem;
-      opacity: 0.8;
+    .cifra.falta {
+      background: var(--pm-fucsia-suave);
+    }
+    .cifra.falta strong,
+    .cifra.falta span {
+      color: var(--pm-fucsia);
+    }
+    .por-cobrar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      color: var(--ion-color-medium);
+    }
+    .por-cobrar strong {
+      font-size: 1.4rem;
+      color: var(--pm-fucsia);
+    }
+    .debe {
+      color: var(--ion-color-danger);
+      font-size: 1.05rem;
     }
   `,
 })
 export class InicioPage {
   readonly negocio = inject(Negocio);
   private readonly sync = inject(Sincronizador);
+  private readonly hojas = inject(Hojas);
+  private readonly router = inject(Router);
+
   readonly resumen = this.negocio.resumen;
-  readonly proximas = computed(() =>
-    this.negocio
-      .pedidos()
-      .filter((v) => v.pedido.estado === 'PENDIENTE')
-      .slice(0, 8),
-  );
-  readonly hoy = hoy();
+  readonly pendientes = computed(() => this.negocio.pedidos().filter((v) => v.pedido.estado === 'PENDIENTE'));
+  readonly fechaHoy = fechaLarga.format(new Date()).replace(/^./, (c) => c.toUpperCase());
+  readonly saludo = computed(() => {
+    const h = new Date().getHours();
+    return h < 12 ? '¡Buenos días!' : h < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
+  });
   readonly dinero = dinero;
-  readonly fechaCorta = fechaCorta;
+  readonly iniciales = iniciales;
+  readonly colorAvatar = colorAvatar;
+
+  constructor() {
+    addIcons({ addCircle, cashOutline, logoWhatsapp, restaurantOutline, sparklesOutline });
+  }
+
+  async hiceLasanas(): Promise<void> {
+    if (!(await this.hojas.produccion('PRODUCCION'))) {
+      await this.router.navigateByUrl('/tabs/inventario');
+    }
+  }
+
+  verCliente(d: Deudor): void {
+    void this.router.navigate(['/cliente', d.cliente.id]);
+  }
+
+  cobrar(d: Deudor, evento: Event): void {
+    evento.stopPropagation();
+    void this.hojas.cobrarCliente(d.cliente.id, d.cliente.nombre, d.saldo);
+  }
+
+  recordatorio(d: Deudor): string {
+    return enlaceWhatsapp(
+      d.cliente.telefono ?? '',
+      `Hola ${primerNombre(d.cliente.nombre)} 💕 Te escribo de Postres Mor para recordarte el saldo pendiente de ${dinero(d.saldo)}. ¡Muchas gracias!`,
+    );
+  }
 
   async refrescar(evento: CustomEvent): Promise<void> {
     await this.sync.sincronizar();

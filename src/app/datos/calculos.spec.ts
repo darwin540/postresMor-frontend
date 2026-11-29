@@ -1,4 +1,4 @@
-import { deudores, inventario, resumen, saldoPedido, totalPedido } from './calculos';
+import { deudores, inventario, repartirPago, resumen, saldoPedido, totalPedido } from './calculos';
 import type { Cliente, Pago, Pedido, Produccion, Producto } from './modelos';
 
 const base = { actualizadoEn: '2026-11-28T10:00:00.000Z', eliminado: false };
@@ -91,5 +91,23 @@ describe('calculos', () => {
       ['Luis', 30000, 1],
     ]);
     expect(resumen([], lista).porCobrar).toBe(90000);
+  });
+
+  it('repartirPago paga primero el pedido más antiguo', () => {
+    const pedidos = [
+      { id: 'nuevo', saldo: 45000, fecha: '2026-11-28' },
+      { id: 'viejo', saldo: 30000, fecha: '2026-11-20' },
+      { id: 'pagado', saldo: 0, fecha: '2026-11-01' },
+    ];
+    expect(repartirPago(50000, pedidos)).toEqual([
+      { pedidoId: 'viejo', monto: 30000 },
+      { pedidoId: 'nuevo', monto: 20000 },
+    ]);
+  });
+
+  it('repartirPago no pierde dinero si pagan de más', () => {
+    expect(repartirPago(50000, [{ id: 'a', saldo: 40000, fecha: '2026-11-20' }])).toEqual([
+      { pedidoId: 'a', monto: 50000 },
+    ]);
   });
 });

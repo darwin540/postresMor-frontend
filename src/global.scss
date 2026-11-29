@@ -10,20 +10,20 @@
  */
 
 /* Core CSS required for Ionic components to work properly */
-@import "@ionic/angular/css/core.css";
+@import '@ionic/angular/css/core.css';
 
 /* Basic CSS for apps built with Ionic */
-@import "@ionic/angular/css/normalize.css";
-@import "@ionic/angular/css/structure.css";
-@import "@ionic/angular/css/typography.css";
-@import "@ionic/angular/css/display.css";
+@import '@ionic/angular/css/normalize.css';
+@import '@ionic/angular/css/structure.css';
+@import '@ionic/angular/css/typography.css';
+@import '@ionic/angular/css/display.css';
 
 /* Optional CSS utils that can be commented out */
-@import "@ionic/angular/css/padding.css";
-@import "@ionic/angular/css/float-elements.css";
-@import "@ionic/angular/css/text-alignment.css";
-@import "@ionic/angular/css/text-transformation.css";
-@import "@ionic/angular/css/flex-utils.css";
+@import '@ionic/angular/css/padding.css';
+@import '@ionic/angular/css/float-elements.css';
+@import '@ionic/angular/css/text-alignment.css';
+@import '@ionic/angular/css/text-transformation.css';
+@import '@ionic/angular/css/flex-utils.css';
 
 /**
  * Ionic Dark Mode
@@ -34,4 +34,263 @@
 
 /* @import "@ionic/angular/css/palettes/dark.always.css"; */
 /* @import "@ionic/angular/css/palettes/dark.class.css"; */
-@import '@ionic/angular/css/palettes/dark.system.css';
+/* Siempre modo claro: la marca Postres Mor va sobre fondo crema. */
+
+/* Tipografía sin conexión (empaquetada en la app) */
+@import '@fontsource-variable/nunito/index.css';
+
+/* ---------- Piezas de diseño de Postres Mor ---------- */
+
+ion-content {
+  --padding-bottom: 96px;
+}
+
+h1,
+h2,
+h3,
+.titulo {
+  font-weight: 800;
+  color: var(--pm-morado);
+}
+
+ion-button {
+  --border-radius: 14px;
+  text-transform: none;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+ion-toolbar {
+  --border-width: 0 !important;
+}
+
+ion-searchbar {
+  --border-radius: 14px;
+  --background: #ffffff;
+  --box-shadow: 0 1px 4px rgba(75, 18, 72, 0.08);
+}
+
+ion-segment {
+  --background: var(--pm-morado-suave);
+  border-radius: 14px;
+}
+ion-segment-button {
+  --indicator-color: #ffffff;
+  --color: var(--pm-morado);
+  --color-checked: var(--pm-fucsia);
+  --border-radius: 12px;
+  text-transform: none;
+  font-weight: 700;
+  min-height: 40px;
+}
+
+ion-tab-bar {
+  border-top: 1px solid var(--ion-border-color);
+  height: 64px;
+}
+ion-tab-button {
+  font-weight: 700;
+}
+
+/* Título de sección */
+.seccion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 22px 16px 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pm-morado);
+}
+.seccion .contador {
+  background: var(--pm-fucsia);
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+}
+
+/* Tarjeta blanca redondeada */
+.tarjeta {
+  display: block;
+  background: #ffffff;
+  border-radius: 18px;
+  margin: 0 16px 12px;
+  padding: 14px 16px;
+  box-shadow: 0 2px 10px rgba(75, 18, 72, 0.07);
+  color: var(--ion-text-color);
+  text-decoration: none;
+}
+.tarjeta.tocable:active {
+  transform: scale(0.985);
+}
+
+/* Fila: texto a la izquierda, extra a la derecha */
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fila .crece {
+  flex: 1;
+  min-width: 0;
+}
+.fila .nombre {
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--pm-morado);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fila .detalle {
+  font-size: 0.88rem;
+  color: var(--ion-color-medium);
+  margin-top: 2px;
+}
+
+/* Avatar con iniciales */
+.avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #fff;
+}
+
+/* Pastillas de estado */
+.pastilla {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.pastilla.fucsia {
+  background: var(--pm-fucsia-suave);
+  color: var(--pm-fucsia);
+}
+.pastilla.morado {
+  background: var(--pm-morado-suave);
+  color: var(--pm-morado);
+}
+.pastilla.turquesa {
+  background: var(--pm-turquesa-suave);
+  color: var(--pm-turquesa);
+}
+.pastilla.amarillo {
+  background: var(--pm-amarillo-suave);
+  color: #8a5a00;
+}
+.pastilla.verde {
+  background: #dff2e8;
+  color: var(--ion-color-success);
+}
+.pastilla.rojo {
+  background: #fde2e2;
+  color: var(--ion-color-danger);
+}
+.pastilla.gris {
+  background: #efe7ee;
+  color: var(--ion-color-medium);
+}
+
+/* Grupo de opciones tipo chip (una sola elegida) */
+.opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px;
+}
+.opcion {
+  border: 2px solid var(--ion-border-color);
+  background: #ffffff;
+  color: var(--pm-morado);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font: inherit;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.opcion.elegida {
+  border-color: var(--pm-fucsia);
+  background: var(--pm-fucsia-suave);
+  color: var(--pm-fucsia);
+}
+.opcion ion-icon {
+  font-size: 1.15rem;
+}
+
+/* Botones de acción en fila dentro de tarjetas */
+.acciones {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.acciones ion-button {
+  flex: 1;
+  margin: 0;
+  height: 42px;
+}
+
+/* Barra inferior fija con total y botón principal */
+.barra-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px calc(10px + var(--ion-safe-area-bottom, 0px));
+  background: #ffffff;
+  box-shadow: 0 -4px 16px rgba(75, 18, 72, 0.1);
+}
+.barra-total .resumen {
+  flex: 1;
+  line-height: 1.2;
+}
+.barra-total .resumen strong {
+  display: block;
+  font-size: 1.25rem;
+  color: var(--pm-morado);
+}
+.barra-total .resumen span {
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+}
+.barra-total ion-button {
+  margin: 0;
+  height: 52px;
+  min-width: 170px;
+  font-size: 1.05rem;
+}
+
+/* Estado vacío amable */
+.vacio {
+  text-align: center;
+  padding: 28px 24px;
+  color: var(--ion-color-medium);
+}
+.vacio ion-icon {
+  font-size: 2.6rem;
+  color: var(--pm-fucsia);
+  opacity: 0.6;
+}
+.vacio p {
+  margin: 8px 0 14px;
+}
+
+/* Hojas inferiores (modales tipo sheet) */
+ion-modal.hoja {
+  --border-radius: 24px;
+  --background: var(--pm-crema);
+}

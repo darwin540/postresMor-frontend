@@ -99,3 +99,28 @@ export function resumen(inv: InventarioProducto[], deudas: Deudor[]): Resumen {
     porCobrar: deudas.reduce((s, d) => s + d.saldo, 0),
   };
 }
+
+export interface PedidoConSaldo {
+  id: string;
+  saldo: number;
+  /** Para ordenar: se paga primero lo más antiguo. */
+  fecha: string;
+}
+
+/**
+ * Reparte un pago de un cliente entre sus pedidos con saldo, del más antiguo al más nuevo.
+ * Lo que sobre (si paga de más) se suma al último pedido para no perder el registro del dinero.
+ */
+export function repartirPago(monto: number, pedidos: PedidoConSaldo[]): { pedidoId: string; monto: number }[] {
+  const conSaldo = pedidos.filter((p) => p.saldo > 0).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const reparto: { pedidoId: string; monto: number }[] = [];
+  let resto = monto;
+  for (const p of conSaldo) {
+    if (resto <= 0) break;
+    const parte = Math.min(resto, p.saldo);
+    reparto.push({ pedidoId: p.id, monto: parte });
+    resto -= parte;
+  }
+  if (resto > 0 && reparto.length > 0) reparto[reparto.length - 1].monto += resto;
+  return reparto;
+}

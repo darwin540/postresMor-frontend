@@ -23,7 +23,11 @@ import { Sincronizador } from '../datos/sincronizador.service';
   `,
   styles: `
     ion-chip {
-      margin: 0 8px;
+      margin: 0 8px 0 0;
+      height: 30px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
     }
     ion-spinner {
       width: 18px;
@@ -38,22 +42,22 @@ export class EstadoSyncComponent {
 
   readonly vista = computed(() => {
     const pendientes = this.almacen.cantidadPendientes();
-    const porEnviar = pendientes ? ` · ${pendientes} por enviar` : '';
+    const cola = pendientes ? ` · ${pendientes}` : '';
     switch (this.sync.estado()) {
       case 'sin-config':
-        return { color: 'warning', icono: 'settings-outline', texto: 'Configurar servidor' };
+        return { color: 'warning', icono: 'settings-outline', texto: 'Configurar' };
       case 'sincronizando':
-        return { color: 'medium', icono: '', texto: pendientes ? `Enviando ${pendientes}…` : 'Actualizando…' };
+        return { color: 'medium', icono: '', texto: pendientes ? `Enviando ${pendientes}` : 'Actualizando' };
       case 'al-dia':
         return pendientes
-          ? { color: 'medium', icono: 'cloud-offline-outline', texto: `${pendientes} por enviar` }
+          ? { color: 'medium', icono: 'cloud-offline-outline', texto: `${pendientes} sin enviar` }
           : { color: 'success', icono: 'checkmark-circle-outline', texto: 'Al día' };
       case 'error-clave':
         return { color: 'danger', icono: 'alert-circle-outline', texto: 'Revisar clave' };
       case 'error':
-        return { color: 'danger', icono: 'alert-circle-outline', texto: 'Error' + porEnviar };
+        return { color: 'danger', icono: 'alert-circle-outline', texto: 'Error' + cola };
       default:
-        return { color: 'medium', icono: 'cloud-offline-outline', texto: 'Sin conexión' + porEnviar };
+        return { color: 'medium', icono: 'cloud-offline-outline', texto: 'Sin señal' + cola };
     }
   });
 
