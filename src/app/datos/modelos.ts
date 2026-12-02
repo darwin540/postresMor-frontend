@@ -92,6 +92,18 @@ export interface CambiosSync extends Partial<Datos> {
   servidorHora?: string;
 }
 
+/** Respuesta del POST /api/sync cuando un registro del lote no se pudo guardar. */
+export interface RegistroRechazado {
+  coleccion: string;
+  id: string;
+  motivo: string;
+}
+
+export interface ResultadoSync {
+  guardados: number;
+  rechazados?: RegistroRechazado[];
+}
+
 export function datosVacios(): Datos {
   return { productos: [], clientes: [], pedidos: [], pagos: [], producciones: [] };
 }

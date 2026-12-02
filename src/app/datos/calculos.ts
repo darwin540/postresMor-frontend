@@ -1,4 +1,5 @@
-import type { Cliente, Pago, Pedido, Produccion, Producto, Sincronizable } from './modelos';
+import type { Cliente, MetodoPago, Pago, Pedido, Produccion, Producto, Sincronizable } from './modelos';
+import { nombreMetodo } from './modelos';
 
 /** Cuentas del negocio. Funciones puras: funcionan sin conexión y son fáciles de probar. */
 
@@ -123,4 +124,85 @@ export function repartirPago(monto: number, pedidos: PedidoConSaldo[]): { pedido
   }
   if (resto > 0 && reparto.length > 0) reparto[reparto.length - 1].monto += resto;
   return reparto;
+}
+
+export interface UnidadProducto {
+  productoId: string;
+  nombre: string;
+  unidades: number;
+  ventas: number;
+}
+
+export interface CobradoMetodo {
+  metodo: MetodoPago;
+  nombre: string;
+  monto: number;
+}
+
+export interface InformeMes {
+  /** YYYY-MM */
+  mes: string;
+  ventas: number;
+  unidades: number;
+  cobrado: number;
+  porCobrar: number;
+  porProducto: UnidadProducto[];
+  porMetodo: CobradoMetodo[];
+}
+
+/** mes en formato YYYY-MM. Ventas = pedidos ENTREGADOS del mes (por fecha de entrega o de pedido). */
+export function informeMes(
+  productos: Producto[],
+  pedidos: Pedido[],
+  pagos: Pago[],
+  mes: string,
+): InformeMes {
+  const nombres = new Map(vivos(productos).map((p) => [p.id, p.nombre]));
+  const delMes = vivos(pedidos).filter((p) => {
+    const fecha = p.fechaEntrega || p.fechaPedido;
+    return fecha.startsWith(mes) && p.estado === 'ENTREGADO';
+  });
+  const pagado = pagadoPorPedido(pagos);
+
+  let ventas = 0;
+  let unidades = 0;
+  let porCobrar = 0;
+  const acumProducto = new Map<string, { unidades: number; ventas: number }>();
+
+  for (const p of delMes) {
+    const total = totalPedido(p);
+    ventas += total;
+    porCobrar += saldoPedido(p, pagado.get(p.id) ?? 0);
+    for (const i of p.items) {
+      unidades += i.cantidad;
+      const acum = acumProducto.get(i.productoId) ?? { unidades: 0, ventas: 0 };
+      acum.unidades += i.cantidad;
+      acum.ventas += i.cantidad * i.precioUnitario;
+      acumProducto.set(i.productoId, acum);
+    }
+  }
+
+  // Cobrado = dinero que entró en el mes (según fecha del pago).
+  const porMetodoMap = new Map<MetodoPago, number>();
+  let cobrado = 0;
+  for (const pago of vivos(pagos)) {
+    if (!pago.fecha.startsWith(mes)) continue;
+    cobrado += pago.monto;
+    porMetodoMap.set(pago.metodo, (porMetodoMap.get(pago.metodo) ?? 0) + pago.monto);
+  }
+
+  const porProducto: UnidadProducto[] = [...acumProducto.entries()]
+    .map(([productoId, a]) => ({
+      productoId,
+      nombre: nombres.get(productoId) ?? 'Producto',
+      unidades: a.unidades,
+      ventas: a.ventas,
+    }))
+    .sort((a, b) => b.unidades - a.unidades);
+
+  const porMetodo: CobradoMetodo[] = [...porMetodoMap.entries()]
+    .map(([metodo, monto]) => ({ metodo, nombre: nombreMetodo(metodo), monto }))
+    .sort((a, b) => b.monto - a.monto);
+
+  return { mes, ventas, unidades, cobrado, porCobrar, porProducto, porMetodo };
 }

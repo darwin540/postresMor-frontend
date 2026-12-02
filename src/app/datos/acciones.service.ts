@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
-import { ToastController } from '@ionic/angular';
+import { AlertController, ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { checkmarkCircle } from 'ionicons/icons';
 
@@ -19,12 +19,19 @@ export class Acciones {
   private readonly almacen = inject(Almacen);
   private readonly negocio = inject(Negocio);
   private readonly toasts = inject(ToastController);
+  private readonly alertas = inject(AlertController);
 
   constructor() {
     addIcons({ checkmarkCircle });
   }
 
   async cambiarEstado(pedido: Pedido, estado: Pedido['estado']): Promise<void> {
+    if (estado === 'ENTREGADO' && pedido.estado !== 'ENTREGADO') {
+      const faltantes = this.faltantesAlEntregar(pedido);
+      if (faltantes.length > 0 && !(await this.confirmarEntregaSinStock(faltantes))) {
+        return;
+      }
+    }
     const antes = { ...pedido };
     await this.almacen.guardar('pedidos', { ...pedido, estado });
     const cliente = primerNombre(this.almacen.buscar('clientes', pedido.clienteId)?.nombre ?? 'el cliente');
@@ -109,5 +116,45 @@ export class Acciones {
       buttons: deshacer ? [{ text: 'Deshacer', role: 'cancel', handler: () => void deshacer() }] : undefined,
     });
     await toast.present();
+  }
+
+  /** Hechas actuales vs lo que pide el pedido (por producto). */
+  private faltantesAlEntregar(pedido: Pedido): { nombre: string; hechas: number; pide: number }[] {
+    const porProducto = new Map<string, number>();
+    for (const item of pedido.items) {
+      porProducto.set(item.productoId, (porProducto.get(item.productoId) ?? 0) + item.cantidad);
+    }
+    const inv = new Map(this.negocio.inventario().map((f) => [f.producto.id, f]));
+    const faltantes: { nombre: string; hechas: number; pide: number }[] = [];
+    for (const [productoId, pide] of porProducto) {
+      const fila = inv.get(productoId);
+      const hechas = fila?.hechas ?? 0;
+      if (hechas < pide) {
+        faltantes.push({
+          nombre: fila?.producto.nombre ?? this.negocio.nombreProducto(productoId),
+          hechas,
+          pide,
+        });
+      }
+    }
+    return faltantes;
+  }
+
+  private async confirmarEntregaSinStock(
+    faltantes: { nombre: string; hechas: number; pide: number }[],
+  ): Promise<boolean> {
+    const detalle = faltantes
+      .map((f) => `Solo tienes ${f.hechas} ${f.nombre} hechas y el pedido lleva ${f.pide}.`)
+      .join('\n');
+    const alerta = await this.alertas.create({
+      header: 'Inventario insuficiente',
+      message: `${detalle}\n¿Entregar igual?`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        { text: 'Entregar igual', role: 'confirm' },
+      ],
+    });
+    await alerta.present();
+    return (await alerta.onDidDismiss()).role === 'confirm';
   }
 }

@@ -17,6 +17,7 @@ import {
 
 import { MarcaComponent } from '../componentes/marca.component';
 import { Almacen } from '../datos/almacen.service';
+import type { RegistroRechazado } from '../datos/modelos';
 import { Sincronizador } from '../datos/sincronizador.service';
 
 const TEXTO_ESTADO = {
@@ -110,6 +111,29 @@ const TEXTO_ESTADO = {
           Sincronizar ahora
         </ion-button>
       </div>
+
+      @if (almacen.cantidadRechazados() > 0) {
+        <ion-list>
+          <ion-list-header>
+            <ion-label>{{ almacen.cantidadRechazados() }} cambios no se pudieron enviar</ion-label>
+          </ion-list-header>
+          @for (r of almacen.listaRechazados(); track r.coleccion + r.id) {
+            <ion-item>
+              <ion-label>
+                <h3>{{ r.coleccion }} · {{ r.id.slice(0, 8) }}</h3>
+                <p>{{ r.motivo }}</p>
+              </ion-label>
+              <ion-button slot="end" fill="clear" size="small" (click)="reintentar(r)">Reintentar</ion-button>
+              <ion-button slot="end" fill="clear" color="medium" size="small" (click)="descartar(r)"
+                >Descartar</ion-button
+              >
+            </ion-item>
+          }
+        </ion-list>
+        <div class="ion-padding">
+          <ion-button expand="block" fill="outline" (click)="reintentarTodos()">Reintentar todos</ion-button>
+        </div>
+      }
     </ion-content>
   `,
   styles: `
@@ -157,6 +181,20 @@ export class AjustesPage {
     await this.sync.guardarConfig(config);
     this.resultado.set(await this.sync.probar(this.sync.config()!));
     this.probando.set(false);
+    void this.sync.sincronizar();
+  }
+
+  async reintentar(r: RegistroRechazado): Promise<void> {
+    await this.almacen.reintentarRechazado(r);
+    void this.sync.sincronizar();
+  }
+
+  async descartar(r: RegistroRechazado): Promise<void> {
+    await this.almacen.descartarRechazado(r);
+  }
+
+  async reintentarTodos(): Promise<void> {
+    await this.almacen.reintentarTodosRechazados();
     void this.sync.sincronizar();
   }
 }

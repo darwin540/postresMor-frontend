@@ -1,4 +1,4 @@
-import { deudores, inventario, repartirPago, resumen, saldoPedido, totalPedido } from './calculos';
+import { deudores, informeMes, inventario, repartirPago, resumen, saldoPedido, totalPedido } from './calculos';
 import type { Cliente, Pago, Pedido, Produccion, Producto } from './modelos';
 
 const base = { actualizadoEn: '2026-11-28T10:00:00.000Z', eliminado: false };
@@ -108,6 +108,35 @@ describe('calculos', () => {
   it('repartirPago no pierde dinero si pagan de más', () => {
     expect(repartirPago(50000, [{ id: 'a', saldo: 40000, fecha: '2026-11-20' }])).toEqual([
       { pedidoId: 'a', monto: 50000 },
+    ]);
+  });
+
+  it('informeMes suma ventas entregadas, cobrado por método y lo pendiente', () => {
+    const pedidosMes = [
+      { ...pedido('e1', 'ana', 'ENTREGADO', [['bolo', 2, 40000]]), fechaPedido: '2026-11-10', fechaEntrega: '2026-11-12' },
+      { ...pedido('e2', 'luis', 'ENTREGADO', [['pollo', 1, 45000]]), fechaPedido: '2026-11-15', fechaEntrega: '2026-11-16' },
+      { ...pedido('pend', 'ana', 'PENDIENTE', [['bolo', 1, 40000]]), fechaPedido: '2026-11-20' },
+      { ...pedido('otro', 'luis', 'ENTREGADO', [['bolo', 1, 40000]]), fechaPedido: '2026-10-01', fechaEntrega: '2026-10-02' },
+    ];
+    const pagosMes = [
+      { ...pago('e1', 50000), metodo: 'NEQUI' as const, fecha: '2026-11-12' },
+      { ...pago('e2', 45000), metodo: 'EFECTIVO' as const, fecha: '2026-11-16' },
+      { ...pago('otro', 40000), metodo: 'NEQUI' as const, fecha: '2026-10-02' },
+    ];
+
+    const informe = informeMes([bolo, pollo], pedidosMes, pagosMes, '2026-11');
+
+    expect(informe.ventas).toBe(125000);
+    expect(informe.unidades).toBe(3);
+    expect(informe.cobrado).toBe(95000);
+    expect(informe.porCobrar).toBe(30000);
+    expect(informe.porProducto.map((p) => [p.nombre, p.unidades])).toEqual([
+      ['Boloñesa', 2],
+      ['Pollo', 1],
+    ]);
+    expect(informe.porMetodo.map((m) => [m.metodo, m.monto])).toEqual([
+      ['NEQUI', 50000],
+      ['EFECTIVO', 45000],
     ]);
   });
 });

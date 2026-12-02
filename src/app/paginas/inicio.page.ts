@@ -11,7 +11,14 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { addCircle, cashOutline, logoWhatsapp, restaurantOutline, sparklesOutline } from 'ionicons/icons';
+import {
+  addCircle,
+  barChartOutline,
+  cashOutline,
+  logoWhatsapp,
+  restaurantOutline,
+  sparklesOutline,
+} from 'ionicons/icons';
 
 import { EstadoSyncComponent } from '../componentes/estado-sync.component';
 import { Hojas } from '../componentes/hojas.service';
@@ -91,6 +98,10 @@ const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'num
         <span>Por cobrar</span>
         <strong>{{ dinero(resumen().porCobrar) }}</strong>
       </div>
+      <ion-button expand="block" fill="clear" routerLink="/informe">
+        <ion-icon slot="start" name="bar-chart-outline"></ion-icon>
+        Informe del mes
+      </ion-button>
 
       <!-- Entregas -->
       <div class="seccion">
@@ -270,7 +281,7 @@ export class InicioPage {
   readonly colorAvatar = colorAvatar;
 
   constructor() {
-    addIcons({ addCircle, cashOutline, logoWhatsapp, restaurantOutline, sparklesOutline });
+    addIcons({ addCircle, barChartOutline, cashOutline, logoWhatsapp, restaurantOutline, sparklesOutline });
   }
 
   async hiceLasanas(): Promise<void> {

@@ -97,4 +97,26 @@ describe('Sincronizador', () => {
     expect(sync.estado()).toBe('error-clave');
     expect(almacen.cantidadPendientes()).toBe(1);
   });
+
+  it('un registro rechazado sale de la cola y no frena al resto', async () => {
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+    await almacen.guardar('clientes', { id: 'c2', nombre: 'Luis' });
+    fetchFalso
+      .mockResolvedValueOnce(
+        respuesta(200, {
+          guardados: 1,
+          rechazados: [{ coleccion: 'clientes', id: 'c2', motivo: "Falta 'nombre' en cliente" }],
+        }),
+      )
+      .mockResolvedValueOnce(respuesta(200, { servidorHora: '2026-11-28T15:00:00Z' }));
+
+    await sync.sincronizar();
+
+    expect(sync.estado()).toBe('al-dia');
+    expect(almacen.cantidadPendientes()).toBe(0);
+    expect(almacen.cantidadRechazados()).toBe(1);
+    expect(almacen.listaRechazados()[0]).toMatchObject({ id: 'c2', coleccion: 'clientes' });
+    expect(almacen.buscar('clientes', 'c1')?.nombre).toBe('Ana');
+    expect(almacen.buscar('clientes', 'c2')?.nombre).toBe('Luis');
+  });
 });

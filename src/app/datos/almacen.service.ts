@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { COLECCIONES, datosVacios } from './modelos';
-import type { CambiosSync, Coleccion, Datos } from './modelos';
+import type { CambiosSync, Coleccion, Datos, RegistroRechazado } from './modelos';
 import { PERSISTENCIA } from './persistencia';
 
 type Pendientes = Record<Coleccion, string[]>;
@@ -16,6 +16,10 @@ const pendientesVacios = (): Pendientes => ({
 
 const instante = (iso: string) => Date.parse(iso);
 
+function esColeccion(valor: string): valor is Coleccion {
+  return (COLECCIONES as readonly string[]).includes(valor);
+}
+
 /**
  * Fuente de verdad en el celular ("primero local").
  *
@@ -27,6 +31,7 @@ export class Almacen {
   private readonly persistencia = inject(PERSISTENCIA);
   private readonly datos = signal<Datos>(datosVacios());
   private readonly pendientes = signal<Pendientes>(pendientesVacios());
+  private readonly rechazados = signal<RegistroRechazado[]>([]);
   private readonly oyentes: (() => void)[] = [];
 
   readonly productos = computed(() => this.datos().productos);
@@ -36,6 +41,8 @@ export class Almacen {
   readonly producciones = computed(() => this.datos().producciones);
 
   readonly cantidadPendientes = computed(() => COLECCIONES.reduce((suma, c) => suma + this.pendientes()[c].length, 0));
+  readonly listaRechazados = computed(() => this.rechazados());
+  readonly cantidadRechazados = computed(() => this.rechazados().length);
 
   /** Se resuelve cuando terminó de leer lo guardado en el celular. */
   readonly listo: Promise<void> = this.cargar();
@@ -47,6 +54,7 @@ export class Almacen {
     }
     this.datos.set(datos);
     this.pendientes.set({ ...pendientesVacios(), ...(await this.persistencia.leer<Pendientes>('pendientes')) });
+    this.rechazados.set((await this.persistencia.leer<RegistroRechazado[]>('rechazados')) ?? []);
   }
 
   buscar<C extends Coleccion>(coleccion: C, id: string): Datos[C][number] | undefined {
@@ -93,17 +101,67 @@ export class Almacen {
     return lote;
   }
 
-  /** Quita de la cola lo que el servidor ya recibió, salvo que se haya editado otra vez mientras tanto. */
-  async confirmarEnviados(lote: Datos): Promise<void> {
+  /**
+   * Quita de la cola lo que el servidor aceptó. Los rechazados salen de pendientes
+   * y quedan en la lista de rechazados (para no frenar el resto).
+   */
+  async confirmarEnviados(lote: Datos, rechazados: RegistroRechazado[] = []): Promise<void> {
+    const idsRechazados = new Set(
+      rechazados.filter((r) => esColeccion(r.coleccion)).map((r) => `${r.coleccion}:${r.id}`),
+    );
     this.pendientes.update((p) => {
       const nuevo = { ...p };
       for (const c of COLECCIONES) {
         const enviados = new Map(lote[c].map((r) => [r.id, r.actualizadoEn]));
-        nuevo[c] = p[c].filter((id) => enviados.get(id) !== this.buscar(c, id)?.actualizadoEn);
+        nuevo[c] = p[c].filter((id) => {
+          if (idsRechazados.has(`${c}:${id}`)) return false;
+          return enviados.get(id) !== this.buscar(c, id)?.actualizadoEn;
+        });
       }
       return nuevo;
     });
+    if (rechazados.length) {
+      this.rechazados.update((actual) => {
+        const porClave = new Map(actual.map((r) => [`${r.coleccion}:${r.id}`, r]));
+        for (const r of rechazados) {
+          if (!esColeccion(r.coleccion)) continue;
+          porClave.set(`${r.coleccion}:${r.id}`, r);
+        }
+        return [...porClave.values()];
+      });
+    }
     await this.persistir([]);
+  }
+
+  /** Vuelve a poner un rechazado en la cola de envío. */
+  async reintentarRechazado(rechazo: RegistroRechazado): Promise<void> {
+    const coleccion = rechazo.coleccion;
+    if (!esColeccion(coleccion)) return;
+    const registro = this.buscar(coleccion, rechazo.id);
+    if (!registro) {
+      await this.descartarRechazado(rechazo);
+      return;
+    }
+    this.pendientes.update((p) =>
+      p[coleccion].includes(rechazo.id) ? p : { ...p, [coleccion]: [...p[coleccion], rechazo.id] },
+    );
+    this.rechazados.update((lista) =>
+      lista.filter((r) => !(r.coleccion === rechazo.coleccion && r.id === rechazo.id)),
+    );
+    await this.persistir([]);
+    this.oyentes.forEach((o) => o());
+  }
+
+  async descartarRechazado(rechazo: RegistroRechazado): Promise<void> {
+    this.rechazados.update((lista) =>
+      lista.filter((r) => !(r.coleccion === rechazo.coleccion && r.id === rechazo.id)),
+    );
+    await this.persistencia.escribir('rechazados', this.rechazados());
+  }
+
+  async reintentarTodosRechazados(): Promise<void> {
+    const lista = [...this.rechazados()];
+    for (const r of lista) await this.reintentarRechazado(r);
   }
 
   /** Aplica lo que bajó del servidor. Gana la última edición. */
@@ -138,5 +196,6 @@ export class Almacen {
   private async persistir(colecciones: Coleccion[]): Promise<void> {
     for (const c of colecciones) await this.persistencia.escribir(c, this.datos()[c]);
     await this.persistencia.escribir('pendientes', this.pendientes());
+    await this.persistencia.escribir('rechazados', this.rechazados());
   }
 }

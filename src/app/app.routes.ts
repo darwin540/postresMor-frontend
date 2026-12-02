@@ -21,6 +21,10 @@ export const routes: Routes = [
     path: 'cliente/:id',
     loadComponent: () => import('./paginas/cliente-detalle.page').then((m) => m.ClienteDetallePage),
   },
+  {
+    path: 'informe',
+    loadComponent: () => import('./paginas/informe.page').then((m) => m.InformePage),
+  },
   { path: '', redirectTo: '/tabs/inicio', pathMatch: 'full' },
   { path: '**', redirectTo: '/tabs/inicio' },
 ];

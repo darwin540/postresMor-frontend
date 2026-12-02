@@ -2,7 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 
 import { Almacen } from './almacen.service';
 import { COLECCIONES } from './modelos';
-import type { CambiosSync, Datos } from './modelos';
+import type { CambiosSync, Datos, ResultadoSync } from './modelos';
 import { PERSISTENCIA } from './persistencia';
 
 export interface ConfigServidor {
@@ -23,6 +23,7 @@ class RespuestaInvalida extends Error {}
 /**
  * Envía la cola de cambios del celular y baja lo nuevo del servidor.
  * Si el servidor no responde, no se pierde nada: la cola sigue en el celular y se reintenta.
+ * Si un registro es rechazado, sale de la cola (no frena al resto) y queda en Ajustes.
  */
 @Injectable({ providedIn: 'root' })
 export class Sincronizador {
@@ -99,8 +100,8 @@ export class Sincronizador {
     try {
       const lote = this.almacen.lotePendiente();
       if (COLECCIONES.some((c) => lote[c].length > 0)) {
-        await this.pedir(config, 'POST', '/api/sync', lote);
-        await this.almacen.confirmarEnviados(lote);
+        const resultado = await this.pedir<ResultadoSync>(config, 'POST', '/api/sync', lote);
+        await this.almacen.confirmarEnviados(lote, resultado.rechazados ?? []);
       }
       const ruta = '/api/sync' + (this.cursor ? `?desde=${encodeURIComponent(this.cursor)}` : '');
       const cambios = await this.pedir<CambiosSync>(config, 'GET', ruta);
