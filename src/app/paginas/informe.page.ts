@@ -67,7 +67,7 @@ function mesesDisponibles(): string[] {
         <ion-buttons slot="start">
           <ion-button (click)="atras()"><ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon></ion-button>
         </ion-buttons>
-        <app-marca titulo="Informe" [subtitulo]="etiqueta" />
+        <app-marca titulo="Informe" [subtitulo]="etiqueta()" />
       </ion-toolbar>
     </ion-header>
 
