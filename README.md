@@ -25,20 +25,18 @@ npx ng lint
 Para tener un servidor local, en el repo del backend: `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=test`
 (dirección `http://localhost:8080`, usuario `mor`, clave `clave-de-prueba`).
 
-## Generar el .apk
+## Probar / generar el .apk (misma estructura que Caja)
 
-Necesitas [Android Studio](https://developer.android.com/studio).
+Desde `frontend/`:
 
-```bash
-npm install
-npm run build
-npx cap add android      # solo la primera vez
-npx cap sync android
-npx cap open android     # abre Android Studio
-```
+| Qué | Cómo |
+|---|---|
+| Navegador | `iniciar-frontend.bat` → http://localhost:8100 |
+| APK debug | `generar-apk.bat` → deja `../PostresMor-debug.apk` (fuera del repo) |
 
-En Android Studio: **Build → Build App Bundle(s) / APK(s) → Build APK(s)**. Copia el `.apk` al celular e instálalo
-(Android pedirá permitir "instalar apps de origen desconocido").
+Necesitas el [SDK de Android](https://developer.android.com/studio) (`ANDROID_HOME`).
+En cada APK nuevo sube `versionCode` / `versionName` en `android/app/build.gradle`
+para instalar encima sin perder datos.
 
-En la app: **Ajustes** → dirección `https://backend-production-000b40eb.up.railway.app`, usuario `mor` y la clave
-configurada en Railway (`APP_CLAVE`) → **Guardar y probar**.
+En la app: **Ajustes** → dirección `https://backend-production-000b40eb.up.railway.app`,
+usuario `mor` y la clave de Railway (`APP_CLAVE`) → **Guardar y probar**.
