@@ -4,23 +4,20 @@ cd /d "%~dp0"
 set ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk
 set ANDROID_SDK_ROOT=%ANDROID_HOME%
 
-echo [1/4] Compilando web...
+echo [1/3] Compilando web...
 call npm run build
 if errorlevel 1 exit /b 1
 
-echo [2/4] Generando icono del launcher...
-if exist resources\icon.png (
-  if not exist resources\splash.png copy /Y resources\icon.png resources\splash.png >nul
-  call npx capacitor-assets generate --android --iconBackgroundColor "#d6156f" --splashBackgroundColor "#fdf4eb"
-)
+REM Los iconos y el splash ya estan hechos a mano en android/app/src/main/res (logo de Postres Mor).
+REM No se regeneran aqui: capacitor-assets los reemplazaba y el APK pasaba de 8 a 25 MB.
 
-echo [3/4] Sincronizando Capacitor...
+echo [2/3] Sincronizando Capacitor...
 call npx cap sync android
 if errorlevel 1 exit /b 1
 
-echo [4/4] Generando APK debug...
+echo [3/3] Generando APK debug...
 cd android
-call gradlew.bat assembleDebug
+call .\gradlew.bat assembleDebug
 if errorlevel 1 exit /b 1
 
 copy /Y "app\build\outputs\apk\debug\app-debug.apk" "..\..\PostresMor-debug.apk"

@@ -1,4 +1,8 @@
+import { Location } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   IonButton,
   IonButtons,
@@ -16,12 +20,11 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { arrowBackOutline, downloadOutline } from 'ionicons/icons';
-import { Location } from '@angular/common';
 
 import { MarcaComponent } from '../componentes/marca.component';
+import { Almacen } from '../datos/almacen.service';
 import { informeMes } from '../datos/calculos';
 import { dinero } from '../datos/formato';
-import { Almacen } from '../datos/almacen.service';
 
 function mesActual(): string {
   const d = new Date();
@@ -199,20 +202,31 @@ export class InformePage {
     ];
     const csv = '\ufeff' + lineas.join('\n');
     const filename = `informe-postres-mor_${i.mes}.csv`;
-    const file = new File([csv], filename, { type: 'text/csv;charset=utf-8' });
-    const nav = navigator as Navigator & {
-      canShare?: (data: ShareData) => boolean;
-      share?: (data: ShareData) => Promise<void>;
-    };
-    if (nav.canShare?.({ files: [file] })) {
-      await nav.share({ files: [file], title: 'Informe Postres Mor', text: filename });
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    await compartirArchivo(filename, csv, 'text/csv;charset=utf-8');
   }
+}
+
+/**
+ * En el celular: escribe el archivo en la caché de la app y abre el menú de compartir de Android
+ * (WhatsApp, Drive, correo…). El navegador de la WebView no puede descargar archivos por sí solo.
+ * En el navegador del computador: lo descarga.
+ */
+async function compartirArchivo(filename: string, contenido: string, mime: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    await Filesystem.writeFile({
+      path: filename,
+      data: contenido,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+    });
+    const { uri } = await Filesystem.getUri({ path: filename, directory: Directory.Cache });
+    await Share.share({ title: 'Informe Postres Mor', text: filename, files: [uri], dialogTitle: 'Guardar o enviar informe' });
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([contenido], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }

@@ -119,4 +119,20 @@ describe('Sincronizador', () => {
     expect(almacen.buscar('clientes', 'c1')?.nombre).toBe('Ana');
     expect(almacen.buscar('clientes', 'c2')?.nombre).toBe('Luis');
   });
+
+  it('reintentar un rechazado lo vuelve a la cola y queda guardado aunque se cierre la app', async () => {
+    await almacen.guardar('clientes', { id: 'c2', nombre: 'Luis' });
+    fetchFalso
+      .mockResolvedValueOnce(
+        respuesta(200, { guardados: 0, rechazados: [{ coleccion: 'clientes', id: 'c2', motivo: 'x' }] }),
+      )
+      .mockResolvedValueOnce(respuesta(200, { servidorHora: '2026-11-28T15:00:00Z' }));
+    await sync.sincronizar();
+
+    await almacen.reintentarTodosRechazados();
+
+    // Lo que quedó escrito en el celular (como si la app se cerrara ahora mismo).
+    expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c2'] });
+    expect(persistencia.datos.get('rechazados')).toEqual([]);
+  });
 });
