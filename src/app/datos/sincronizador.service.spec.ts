@@ -135,4 +135,31 @@ describe('Sincronizador', () => {
     expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c2'] });
     expect(persistencia.datos.get('rechazados')).toEqual([]);
   });
+  it('guardar un registro escribe el dato y la cola de envío en una sola transacción', async () => {
+    const antes = persistencia.transacciones;
+
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+
+    expect(persistencia.transacciones).toBe(antes + 1);
+    expect((persistencia.datos.get('clientes') as Cliente[])[0].nombre).toBe('Ana');
+    expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c1'] });
+  });
+
+  it('si se edita un registro mientras se envía y el servidor rechaza la versión vieja, la edición nueva sigue en cola', async () => {
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+    fetchFalso
+      .mockImplementationOnce(async () => {
+        // Mientras viaja el lote, se corrige el nombre en el celular.
+        await new Promise((r) => setTimeout(r, 5));
+        await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana María' });
+        return respuesta(200, { guardados: 0, rechazados: [{ coleccion: 'clientes', id: 'c1', motivo: 'x' }] });
+      })
+      .mockResolvedValueOnce(respuesta(200, { servidorHora: '2026-11-28T15:00:00Z' }));
+
+    await sync.sincronizar();
+
+    expect(almacen.cantidadRechazados()).toBe(0);
+    expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c1'] });
+    expect(almacen.lotePendiente().clientes[0].nombre).toBe('Ana María');
+  });
 });

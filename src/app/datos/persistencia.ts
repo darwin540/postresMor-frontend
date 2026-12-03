@@ -4,6 +4,8 @@ import { InjectionToken } from '@angular/core';
 export interface Persistencia {
   leer<T>(clave: string): Promise<T | undefined>;
   escribir(clave: string, valor: unknown): Promise<void>;
+  /** Escribe varias claves en una sola transacción: o quedan todas o ninguna. */
+  escribirVarios(entradas: [clave: string, valor: unknown][]): Promise<void>;
 }
 
 export const PERSISTENCIA = new InjectionToken<Persistencia>('Persistencia', {
@@ -21,8 +23,21 @@ export class PersistenciaIndexedDb implements Persistencia {
     return this.operar('readonly', (t) => t.get(clave)) as Promise<T | undefined>;
   }
 
-  async escribir(clave: string, valor: unknown): Promise<void> {
-    await this.operar('readwrite', (t) => t.put(valor, clave));
+  escribir(clave: string, valor: unknown): Promise<void> {
+    return this.escribirVarios([[clave, valor]]);
+  }
+
+  /** Se resuelve cuando la transacción terminó (oncomplete), no apenas cada put responde. */
+  async escribirVarios(entradas: [clave: string, valor: unknown][]): Promise<void> {
+    const base = await this.abrir();
+    await new Promise<void>((resolver, rechazar) => {
+      const transaccion = base.transaction(TABLA, 'readwrite');
+      const tabla = transaccion.objectStore(TABLA);
+      for (const [clave, valor] of entradas) tabla.put(valor, clave);
+      transaccion.oncomplete = () => resolver();
+      transaccion.onerror = () => rechazar(transaccion.error);
+      transaccion.onabort = () => rechazar(transaccion.error ?? new Error('Escritura cancelada'));
+    });
   }
 
   private async operar(modo: IDBTransactionMode, accion: (t: IDBObjectStore) => IDBRequest): Promise<unknown> {
@@ -53,7 +68,15 @@ export class PersistenciaEnMemoria implements Persistencia {
     return structuredClone(this.datos.get(clave)) as T | undefined;
   }
 
+  /** Cantidad de transacciones de escritura (para comprobar que se guarda todo junto). */
+  transacciones = 0;
+
   async escribir(clave: string, valor: unknown): Promise<void> {
-    this.datos.set(clave, structuredClone(valor));
+    await this.escribirVarios([[clave, valor]]);
+  }
+
+  async escribirVarios(entradas: [clave: string, valor: unknown][]): Promise<void> {
+    this.transacciones++;
+    for (const [clave, valor] of entradas) this.datos.set(clave, structuredClone(valor));
   }
 }

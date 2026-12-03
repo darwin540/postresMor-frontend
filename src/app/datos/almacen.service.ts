@@ -106,9 +106,14 @@ export class Almacen {
    * y quedan en la lista de rechazados (para no frenar el resto).
    */
   async confirmarEnviados(lote: Datos, rechazados: RegistroRechazado[] = []): Promise<void> {
-    const idsRechazados = new Set(
-      rechazados.filter((r) => esColeccion(r.coleccion)).map((r) => `${r.coleccion}:${r.id}`),
-    );
+    // Un rechazo vale para la versión enviada. Si el registro se editó mientras viajaba el lote,
+    // la edición nueva sigue en la cola y el rechazo viejo se ignora.
+    const sinCambiosDesdeElEnvio = (c: Coleccion, id: string): boolean => {
+      const enviado = (lote[c] as { id: string; actualizadoEn: string }[]).find((r) => r.id === id);
+      return enviado !== undefined && enviado.actualizadoEn === this.buscar(c, id)?.actualizadoEn;
+    };
+    const vigentes = rechazados.filter((r) => esColeccion(r.coleccion) && sinCambiosDesdeElEnvio(r.coleccion, r.id));
+    const idsRechazados = new Set(vigentes.map((r) => `${r.coleccion}:${r.id}`));
     this.pendientes.update((p) => {
       const nuevo = { ...p };
       for (const c of COLECCIONES) {
@@ -120,10 +125,10 @@ export class Almacen {
       }
       return nuevo;
     });
-    if (rechazados.length) {
+    if (vigentes.length) {
       this.rechazados.update((actual) => {
         const porClave = new Map(actual.map((r) => [`${r.coleccion}:${r.id}`, r]));
-        for (const r of rechazados) {
+        for (const r of vigentes) {
           if (!esColeccion(r.coleccion)) continue;
           porClave.set(`${r.coleccion}:${r.id}`, r);
         }
@@ -193,9 +198,15 @@ export class Almacen {
     });
   }
 
+  /**
+   * Datos, cola y rechazados en una sola transacción: si Android cierra la app a mitad,
+   * no puede quedar un registro guardado que nunca entró a la cola de envío.
+   */
   private async persistir(colecciones: Coleccion[]): Promise<void> {
-    for (const c of colecciones) await this.persistencia.escribir(c, this.datos()[c]);
-    await this.persistencia.escribir('pendientes', this.pendientes());
-    await this.persistencia.escribir('rechazados', this.rechazados());
+    await this.persistencia.escribirVarios([
+      ...colecciones.map((c) => [c, this.datos()[c]] as [string, unknown]),
+      ['pendientes', this.pendientes()],
+      ['rechazados', this.rechazados()],
+    ]);
   }
 }
