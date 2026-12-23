@@ -33,10 +33,14 @@ export class PersistenciaIndexedDb implements Persistencia {
     await new Promise<void>((resolver, rechazar) => {
       const transaccion = base.transaction(TABLA, 'readwrite');
       const tabla = transaccion.objectStore(TABLA);
-      for (const [clave, valor] of entradas) tabla.put(valor, clave);
       transaccion.oncomplete = () => resolver();
-      transaccion.onerror = () => rechazar(transaccion.error);
       transaccion.onabort = () => rechazar(transaccion.error ?? new Error('Escritura cancelada'));
+      try {
+        for (const [clave, valor] of entradas) tabla.put(valor, clave);
+      } catch (error) {
+        transaccion.abort();
+        rechazar(error);
+      }
     });
   }
 

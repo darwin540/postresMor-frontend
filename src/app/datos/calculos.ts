@@ -86,7 +86,10 @@ export function deudores(clientes: Cliente[], pedidos: Pedido[], pagos: Pago[]):
 export interface Resumen {
   hechas: number;
   encargadas: number;
-  disponibles: number;
+  /** Sin encargar, listas para vender. */
+  libres: number;
+  /** Lo que hay que cocinar para cumplir los pedidos. */
+  faltan: number;
   porCobrar: number;
 }
 
@@ -96,7 +99,9 @@ export function resumen(inv: InventarioProducto[], deudas: Deudor[]): Resumen {
   return {
     hechas,
     encargadas,
-    disponibles: hechas - encargadas,
+    // Producto por producto: que sobren de pollo no tapa que falten de boloñesa.
+    libres: inv.reduce((s, f) => s + Math.max(0, f.disponibles), 0),
+    faltan: inv.reduce((s, f) => s + Math.max(0, -f.disponibles), 0),
     porCobrar: deudas.reduce((s, d) => s + d.saldo, 0),
   };
 }
@@ -183,10 +188,12 @@ export function informeMes(
   }
 
   // Cobrado = dinero que entró en el mes (según fecha del pago).
+  // El pago de un pedido borrado no cuenta: ya no hay pedido donde revisarlo.
+  const borrados = new Set(pedidos.filter((p) => p.eliminado).map((p) => p.id));
   const porMetodoMap = new Map<MetodoPago, number>();
   let cobrado = 0;
   for (const pago of vivos(pagos)) {
-    if (!pago.fecha.startsWith(mes)) continue;
+    if (!pago.fecha.startsWith(mes) || borrados.has(pago.pedidoId)) continue;
     cobrado += pago.monto;
     porMetodoMap.set(pago.metodo, (porMetodoMap.get(pago.metodo) ?? 0) + pago.monto);
   }

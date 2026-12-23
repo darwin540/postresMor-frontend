@@ -48,7 +48,7 @@ describe('Sincronizador', () => {
       servidorHora: '2026-11-28T15:00:00Z',
       clientes: [{ id: 'c2', nombre: 'Luis', actualizadoEn: '2026-11-28T14:00:00Z', eliminado: false }],
     };
-    fetchFalso.mockResolvedValueOnce(respuesta(200, { guardados: 1 })).mockResolvedValueOnce(respuesta(200, remoto));
+    fetchFalso.mockResolvedValueOnce(respuesta(200, { guardados: 1, rechazados: [] })).mockResolvedValueOnce(respuesta(200, remoto));
 
     await sync.sincronizar();
 
@@ -66,6 +66,80 @@ describe('Sincronizador', () => {
         .sort(),
     ).toEqual(['Ana', 'Luis']);
     expect(persistencia.datos.get('cursor')).toBe('2026-11-28T15:00:00Z');
+  });
+
+  it.each([null, {}, { rechazados: [] }, { guardados: '1', rechazados: [] }, { guardados: 1, rechazados: [null] }])(
+    'conserva la cola ante una confirmación inválida (%j)',
+    async (cuerpo) => {
+      await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+      fetchFalso.mockResolvedValueOnce(respuesta(200, cuerpo));
+
+      await sync.sincronizar();
+
+      expect(sync.estado()).toBe('error');
+      expect(fetchFalso).toHaveBeenCalledTimes(1);
+      expect(almacen.cantidadPendientes()).toBe(1);
+      expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c1'] });
+    },
+  );
+
+  it('conserva la cola ante un 503 y la envía en la siguiente sincronización', async () => {
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+    fetchFalso.mockResolvedValueOnce(respuesta(503));
+
+    await sync.sincronizar();
+
+    expect(sync.estado()).toBe('sin-conexion');
+    expect(almacen.cantidadPendientes()).toBe(1);
+    expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c1'] });
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+
+    fetchFalso
+      .mockResolvedValueOnce(respuesta(200, { guardados: 1, rechazados: [] }))
+      .mockResolvedValueOnce(respuesta(200, { servidorHora: '2026-11-28T15:00:00Z' }));
+    await sync.sincronizar();
+
+    expect(sync.estado()).toBe('al-dia');
+    expect(almacen.cantidadPendientes()).toBe(0);
+  });
+
+  it('descarta la descarga del servidor anterior y arranca sin cursor con el nuevo', async () => {
+    fetchFalso.mockResolvedValueOnce(respuesta(200, { servidorHora: '2026-11-28T15:00:00Z' }));
+    await sync.sincronizar();
+    const ultimaSync = sync.ultimaSync();
+    const otroServidor = { ...config, url: 'https://otro.example' };
+    fetchFalso.mockImplementationOnce(async () => {
+      await sync.guardarConfig(otroServidor);
+      return respuesta(200, {
+        servidorHora: '2026-11-28T16:00:00Z',
+        clientes: [{ id: 'c2', nombre: 'Luis', actualizadoEn: '2026-11-28T16:00:00Z', eliminado: false }],
+      });
+    });
+
+    await sync.sincronizar();
+
+    expect(almacen.buscar('clientes', 'c2')).toBeUndefined();
+    expect(persistencia.datos.get('clientes')).toBeUndefined();
+    expect(persistencia.datos.get('cursor')).toBeNull();
+    expect(sync.ultimaSync()).toBe(ultimaSync);
+
+    fetchFalso.mockResolvedValueOnce(respuesta(200, { servidorHora: '2026-11-29T15:00:00Z' }));
+    await sync.sincronizar();
+    expect(fetchFalso.mock.calls[2][0]).toBe('https://otro.example/api/sync');
+  });
+
+  it('descarta la confirmación POST si cambió el servidor y conserva el lote', async () => {
+    await almacen.guardar('clientes', { id: 'c1', nombre: 'Ana' });
+    fetchFalso.mockImplementationOnce(async () => {
+      await sync.guardarConfig({ ...config, url: 'https://otro.example' });
+      return respuesta(200, { guardados: 1, rechazados: [] });
+    });
+
+    await sync.sincronizar();
+
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+    expect(almacen.cantidadPendientes()).toBe(1);
+    expect(persistencia.datos.get('pendientes')).toMatchObject({ clientes: ['c1'] });
   });
 
   it('la siguiente descarga pide solo lo cambiado desde el cursor', async () => {

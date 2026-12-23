@@ -18,6 +18,7 @@ import { Almacen } from '../datos/almacen.service';
 import { dinero, fechaRelativa, nuevoId } from '../datos/formato';
 import type { Produccion, Producto } from '../datos/modelos';
 import { Negocio } from '../datos/negocio.service';
+import { Reloj } from '../datos/reloj.service';
 
 @Component({
   selector: 'app-inventario',
@@ -94,7 +95,7 @@ import { Negocio } from '../datos/negocio.service';
             <div class="crece">
               <div class="nombre">{{ negocio.nombreProducto(m.productoId) }}</div>
               <div class="detalle">
-                {{ m.tipo === 'PRODUCCION' ? 'Hechas' : 'Ajuste' }} · {{ fechaRelativa(m.fecha).texto
+                {{ m.tipo === 'PRODUCCION' ? 'Hechas' : 'Ajuste' }} · {{ fechaRelativa(m.fecha, reloj.dia()).texto
                 }}{{ m.notas ? ' · ' + m.notas : '' }}
               </div>
             </div>
@@ -174,6 +175,7 @@ export class InventarioPage {
   readonly negocio = inject(Negocio);
   readonly acciones = inject(Acciones);
   readonly hojas = inject(Hojas);
+  readonly reloj = inject(Reloj);
   private readonly almacen = inject(Almacen);
   private readonly alertas = inject(AlertController);
 
@@ -202,13 +204,34 @@ export class InventarioPage {
             ]
           : []),
         { text: 'Cancelar', role: 'cancel' },
-        { text: 'Guardar', role: 'confirm' },
+        {
+          text: 'Guardar',
+          role: 'confirm',
+          // Devolver false deja la ventana abierta: así no se pierde lo escrito.
+          handler: (v: { nombre: string; precio: string }) => {
+            const falta = !v.nombre?.trim() ? 'Escribe el nombre.' : !(Math.round(Number(v.precio)) > 0) ? 'Escribe el precio.' : '';
+            alerta.message = falta;
+            return !falta;
+          },
+        },
       ],
     });
     await alerta.present();
     const { role, data } = await alerta.onDidDismiss<{ values: { nombre: string; precio: string } }>();
     if (role === 'destructive' && producto) {
-      await this.almacen.eliminar('productos', producto.id);
+      const permitido = await this.almacen.eliminar('productos', producto.id, () => {
+        const fila = this.negocio.inventario().find((f) => f.producto.id === producto.id);
+        return !fila || (fila.hechas === 0 && fila.encargadas === 0);
+      });
+      if (!permitido) {
+        const aviso = await this.alertas.create({
+          header: 'No se puede eliminar el producto',
+          message: 'Tiene existencias o unidades en pedidos pendientes. Usa «Dejar de vender» para retirarlo de la venta.',
+          buttons: ['Entendido'],
+        });
+        await aviso.present();
+        return;
+      }
       await this.acciones.avisar(`${producto.nombre} eliminado`, () =>
         this.almacen.guardar('productos', { ...producto, eliminado: false }),
       );
@@ -219,8 +242,8 @@ export class InventarioPage {
       return;
     }
     const nombre = data?.values.nombre?.trim();
-    const precio = Number(data?.values.precio);
-    if (role !== 'confirm' || !nombre || !(precio >= 0)) return;
+    const precio = Math.round(Number(data?.values.precio));
+    if (role !== 'confirm' || !nombre || !(precio > 0)) return;
     await this.almacen.guardar('productos', {
       id: producto?.id ?? nuevoId(),
       nombre,

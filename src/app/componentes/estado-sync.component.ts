@@ -12,7 +12,14 @@ import { Sincronizador } from '../datos/sincronizador.service';
   selector: 'app-estado-sync',
   imports: [IonChip, IonIcon, IonLabel, IonSpinner],
   template: `
-    <ion-chip [color]="vista().color" (click)="tocar()">
+    <ion-chip
+      role="button"
+      tabindex="0"
+      [color]="vista().color"
+      (click)="tocar()"
+      (keydown.enter)="tocar()"
+      (keydown.space)="tocar(); $event.preventDefault()"
+    >
       @if (sync.estado() === 'sincronizando') {
         <ion-spinner name="dots"></ion-spinner>
       } @else {
@@ -24,7 +31,7 @@ import { Sincronizador } from '../datos/sincronizador.service';
   styles: `
     ion-chip {
       margin: 0 8px 0 0;
-      height: 30px;
+      height: 36px;
       font-size: 0.8rem;
       font-weight: 700;
       white-space: nowrap;
@@ -42,13 +49,16 @@ export class EstadoSyncComponent {
 
   readonly vista = computed(() => {
     const pendientes = this.almacen.cantidadPendientes();
+    const rechazados = this.almacen.cantidadRechazados();
     const cola = pendientes ? ` · ${pendientes}` : '';
     switch (this.sync.estado()) {
       case 'sin-config':
-        return { color: 'warning', icono: 'settings-outline', texto: 'Configurar' };
+        return { color: 'primary', icono: 'settings-outline', texto: 'Configurar' };
       case 'sincronizando':
         return { color: 'medium', icono: '', texto: pendientes ? `Enviando ${pendientes}` : 'Actualizando' };
       case 'al-dia':
+        // Lo que el servidor rechazó no está respaldado: no decir "Al día".
+        if (rechazados) return { color: 'danger', icono: 'alert-circle-outline', texto: `${rechazados} sin respaldo` };
         return pendientes
           ? { color: 'medium', icono: 'cloud-offline-outline', texto: `${pendientes} sin enviar` }
           : { color: 'success', icono: 'checkmark-circle-outline', texto: 'Al día' };
@@ -67,7 +77,7 @@ export class EstadoSyncComponent {
 
   tocar(): void {
     const estado = this.sync.estado();
-    if (estado === 'sin-config' || estado === 'error-clave' || estado === 'error') {
+    if (estado === 'sin-config' || estado === 'error-clave' || estado === 'error' || this.almacen.cantidadRechazados() > 0) {
       void this.router.navigateByUrl('/tabs/ajustes');
     } else {
       void this.sync.sincronizar();

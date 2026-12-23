@@ -36,7 +36,8 @@ export class Sincronizador {
   readonly ultimaSync = signal<string | null>(null);
 
   private cursor: string | null = null;
-  private enCurso: Promise<void> | null = null;
+  private enCurso: { config: ConfigServidor; promesa: Promise<void> } | null = null;
+  private escrituras: Promise<unknown> = Promise.resolve();
   private programada?: ReturnType<typeof setTimeout>;
   private iniciado = false;
 
@@ -57,15 +58,24 @@ export class Sincronizador {
     void this.sincronizar();
   }
 
-  async guardarConfig(config: ConfigServidor): Promise<void> {
+  guardarConfig(config: ConfigServidor): Promise<void> {
     const limpia = { ...config, url: config.url.trim().replace(/\/+$/, '') };
-    if (limpia.url !== this.config()?.url) {
-      // Otro servidor: descargar todo desde cero.
-      this.cursor = null;
-      await this.persistencia.escribir('cursor', null);
-    }
-    this.config.set(limpia);
-    await this.persistencia.escribir('config', limpia);
+    return this.enOrden(async () => {
+      if (limpia.url !== this.config()?.url) {
+        // Otro servidor: descargar todo desde cero.
+        await this.persistencia.escribirVarios([['config', limpia], ['cursor', null]]);
+        this.cursor = null;
+      } else {
+        await this.persistencia.escribir('config', limpia);
+      }
+      this.config.set(limpia);
+    });
+  }
+
+  private enOrden<T>(operacion: () => Promise<T>): Promise<T> {
+    const resultado = this.escrituras.then(operacion);
+    this.escrituras = resultado.catch(() => undefined);
+    return resultado;
   }
 
   /** Despierta el servidor y prueba usuario/clave. */
@@ -78,10 +88,22 @@ export class Sincronizador {
     }
   }
 
-  /** Si ya hay una sincronización en curso, devuelve esa misma. */
+  /** Comparte la ejecución en curso para la misma configuración. */
   sincronizar(): Promise<void> {
-    this.enCurso ??= this.ejecutar().finally(() => (this.enCurso = null));
-    return this.enCurso;
+    const config = this.config();
+    if (!config) {
+      this.estado.set('sin-config');
+      return Promise.resolve();
+    }
+    if (this.enCurso) {
+      const curso = this.enCurso;
+      return curso.config === config ? curso.promesa : curso.promesa.then(() => this.sincronizar());
+    }
+    const promesa = this.ejecutar(config).finally(() => {
+      this.enCurso = null;
+    });
+    this.enCurso = { config, promesa };
+    return promesa;
   }
 
   private programar(ms: number): void {
@@ -89,32 +111,45 @@ export class Sincronizador {
     this.programada = setTimeout(() => void this.sincronizar(), ms);
   }
 
-  private async ejecutar(): Promise<void> {
-    const config = this.config();
-    if (!config) {
-      this.estado.set('sin-config');
-      return;
-    }
+  private async ejecutar(config: ConfigServidor): Promise<void> {
     this.estado.set('sincronizando');
     this.detalle.set('');
     try {
       const lote = this.almacen.lotePendiente();
       if (COLECCIONES.some((c) => lote[c].length > 0)) {
         const resultado = await this.pedir<ResultadoSync>(config, 'POST', '/api/sync', lote);
-        await this.almacen.confirmarEnviados(lote, resultado.rechazados ?? []);
+        await this.enOrden(async () => {
+          if (config !== this.config()) return;
+          const rechazados = resultado?.rechazados ?? [];
+          if (
+            !Number.isFinite(resultado?.guardados) ||
+            !Array.isArray(rechazados) ||
+            rechazados.some(
+              (r) => typeof r?.coleccion !== 'string' || typeof r.id !== 'string' || typeof r.motivo !== 'string',
+            )
+          ) {
+            throw new RespuestaInvalida('El servidor devolvió una confirmación de envío inválida.');
+          }
+          await this.almacen.confirmarEnviados(lote, rechazados);
+        });
       }
+      if (config !== this.config()) return;
       const ruta = '/api/sync' + (this.cursor ? `?desde=${encodeURIComponent(this.cursor)}` : '');
       const cambios = await this.pedir<CambiosSync>(config, 'GET', ruta);
-      await this.almacen.aplicarRemotos(cambios);
-      this.cursor = cambios.servidorHora ?? this.cursor;
-      await this.persistencia.escribir('cursor', this.cursor);
-      const ahora = new Date().toISOString();
-      this.ultimaSync.set(ahora);
-      await this.persistencia.escribir('ultimaSync', ahora);
-      this.estado.set('al-dia');
-      // Si se editó algo mientras se enviaba, mandarlo enseguida.
-      if (this.almacen.cantidadPendientes() > 0) this.programar(500);
+      await this.enOrden(async () => {
+        if (config !== this.config()) return;
+        await this.almacen.aplicarRemotos(cambios);
+        const cursor = cambios.servidorHora ?? this.cursor;
+        const ahora = new Date().toISOString();
+        await this.persistencia.escribirVarios([['cursor', cursor], ['ultimaSync', ahora]]);
+        this.cursor = cursor;
+        this.ultimaSync.set(ahora);
+        this.estado.set('al-dia');
+        // Si se editó algo mientras se enviaba, mandarlo enseguida.
+        if (this.almacen.cantidadPendientes() > 0) this.programar(500);
+      });
     } catch (e) {
+      if (config !== this.config()) return;
       if (e instanceof ErrorClave) {
         this.estado.set('error-clave');
       } else if (e instanceof RespuestaInvalida) {
@@ -141,7 +176,11 @@ export class Sincronizador {
     if (respuesta.status === 400)
       throw new RespuestaInvalida(`El servidor rechazó los datos (${await respuesta.text()})`);
     if (!respuesta.ok) throw new Error(`Error del servidor (${respuesta.status})`);
-    return (await respuesta.json()) as T;
+    try {
+      return (await respuesta.json()) as T;
+    } catch {
+      throw new RespuestaInvalida('El servidor devolvió una respuesta JSON inválida.');
+    }
   }
 }
 

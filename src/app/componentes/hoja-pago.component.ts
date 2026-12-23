@@ -50,8 +50,8 @@ const ICONOS: Record<MetodoPago, string> = {
           type="number"
           inputmode="numeric"
           aria-label="Monto"
-          [ngModel]="monto()"
-          (ngModelChange)="monto.set(+$event || 0)"
+          [ngModel]="monto() || null"
+          (ngModelChange)="monto.set(redondear(+$event || 0))"
         ></ion-input>
       </div>
       <div class="opciones sin-margen">
@@ -63,6 +63,10 @@ const ICONOS: Record<MetodoPago, string> = {
         </button>
       </div>
 
+      @if (sobra() > 0) {
+        <p class="sobra" role="alert">Son {{ dinero(sobra()) }} más de lo que debe. Revisa si sobra un cero.</p>
+      }
+
       <p class="etiqueta">¿Cómo pagó?</p>
       <div class="metodos">
         @for (m of metodos; track m.valor) {
@@ -73,7 +77,7 @@ const ICONOS: Record<MetodoPago, string> = {
       </div>
 
       <ion-button expand="block" size="large" class="guardar" [disabled]="!valido()" (click)="guardar()">
-        Guardar pago de {{ dinero(monto()) }}
+        {{ sobra() > 0 ? 'Guardar igual' : 'Guardar pago de' }} {{ dinero(monto()) }}
       </ion-button>
     </ion-content>
   `,
@@ -106,6 +110,11 @@ const ICONOS: Record<MetodoPago, string> = {
     .opciones.sin-margen {
       padding: 0;
     }
+    .sobra {
+      margin: 12px 0 0;
+      font-weight: 700;
+      color: var(--ion-color-danger);
+    }
     .etiqueta {
       font-weight: 800;
       color: var(--pm-morado);
@@ -135,6 +144,9 @@ export class HojaPagoComponent implements OnInit {
   readonly monto = signal(0);
   readonly metodo = signal<MetodoPago>('EFECTIVO');
   readonly valido = computed(() => this.monto() > 0);
+  /** Lo que pasa del saldo. Se permite (propina, vueltas), pero avisando. */
+  readonly sobra = computed(() => Math.max(0, this.monto() - this.saldo));
+  readonly redondear = Math.round;
   readonly metodos = METODOS_PAGO;
   readonly iconos = ICONOS;
   readonly dinero = dinero;

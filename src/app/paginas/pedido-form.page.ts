@@ -34,10 +34,11 @@ import {
 import { ContadorComponent } from '../componentes/contador.component';
 import { Acciones } from '../datos/acciones.service';
 import { Almacen } from '../datos/almacen.service';
+import type { RegistrosLocales } from '../datos/almacen.service';
 import { vivos } from '../datos/calculos';
 import { colorAvatar, dinero, enDias, fechaCorta, hoy, iniciales, nuevoId, primerNombre } from '../datos/formato';
 import { METODOS_PAGO } from '../datos/modelos';
-import type { Cliente, MetodoPago, PedidoItem } from '../datos/modelos';
+import type { Cliente, MetodoPago, Pedido, PedidoItem } from '../datos/modelos';
 import { Negocio } from '../datos/negocio.service';
 
 type OpcionFecha = 'hoy' | 'manana' | 'pasado' | 'otra' | 'sin';
@@ -151,18 +152,19 @@ const ICONOS_PAGO: Record<MetodoPago, string> = {
 
       <!-- 2. Productos -->
       <div class="paso"><span class="numero" [class.listo]="cantidadTotal() > 0">2</span> ¿Qué lleva?</div>
-      @for (p of negocio.productosActivos(); track p.id) {
+      @for (p of productos(); track p.id) {
         <div
           class="tarjeta fila producto"
           [class.con-cantidad]="cantidad(p.id) > 0"
           role="button"
           tabindex="0"
           (click)="cambiarCantidad(p.id, cantidad(p.id) + 1)"
-          (keydown.enter)="cambiarCantidad(p.id, cantidad(p.id) + 1)"
+          (keydown.enter)="tecla(p.id, $event)"
+          (keydown.space)="tecla(p.id, $event)"
         >
           <div class="crece">
             <div class="nombre">{{ p.nombre }}</div>
-            <div class="detalle">{{ dinero(precio(p.id)) }} c/u</div>
+            <div class="detalle">{{ dinero(precio(p.id)) }} c/u{{ p.activo && !p.eliminado ? '' : ' · Ya no se vende' }}</div>
           </div>
           <app-contador [valor]="cantidad(p.id)" (valorChange)="cambiarCantidad(p.id, $event)" />
         </div>
@@ -185,7 +187,7 @@ const ICONOS_PAGO: Record<MetodoPago, string> = {
             type="number"
             inputmode="numeric"
             [ngModel]="productoPrecio() || null"
-            (ngModelChange)="productoPrecio.set(+$event || 0)"
+            (ngModelChange)="productoPrecio.set(redondear(+$event || 0))"
           ></ion-input>
           <ion-button
             expand="block"
@@ -260,7 +262,7 @@ const ICONOS_PAGO: Record<MetodoPago, string> = {
                 type="number"
                 inputmode="numeric"
                 [ngModel]="abono() || null"
-                (ngModelChange)="abono.set(+$event || 0)"
+                (ngModelChange)="abono.set(redondear(+$event || 0))"
               ></ion-input>
             </div>
           }
@@ -294,6 +296,9 @@ const ICONOS_PAGO: Record<MetodoPago, string> = {
     </ion-content>
 
     <ion-footer class="ion-no-border">
+      @if (errorGuardado()) {
+        <p class="error-guardado" role="alert">{{ errorGuardado() }}</p>
+      }
       <div class="barra-total">
         <div class="resumen">
           <strong>{{ dinero(total()) }}</strong>
@@ -306,6 +311,13 @@ const ICONOS_PAGO: Record<MetodoPago, string> = {
     </ion-footer>
   `,
   styles: `
+    .error-guardado {
+      margin: 0;
+      padding: 10px 16px;
+      background: #fde2e2;
+      color: var(--ion-color-danger);
+      font-weight: 700;
+    }
     ion-content {
       --padding-bottom: 24px;
     }
@@ -454,6 +466,16 @@ export class PedidoFormPage implements OnInit {
   readonly productoNombre = signal('');
   readonly productoPrecio = signal(0);
 
+  /** Lo que se vende hoy, más lo que el pedido ya traía aunque se haya dejado de vender. */
+  readonly productos = computed(() => {
+    const delPedido = this.preciosGuardados();
+    return this.almacen
+      .productos()
+      .filter((p) => (p.activo && !p.eliminado) || p.id in delPedido)
+      .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  });
+  readonly redondear = Math.round;
+
   readonly cantidadTotal = computed(() => Object.values(this.cantidades()).reduce((s, n) => s + n, 0));
   readonly total = computed(() => Object.entries(this.cantidades()).reduce((s, [id, n]) => s + n * this.precio(id), 0));
 
@@ -481,12 +503,14 @@ export class PedidoFormPage implements OnInit {
   readonly mostrarNota = signal(false);
 
   readonly guardando = signal(false);
+  readonly errorGuardado = signal('');
 
   /** Lo que falta para poder guardar, en palabras. Vacío si ya se puede. */
   readonly faltante = computed(() => {
     if (!this.clienteListo()) return 'Falta elegir el cliente';
     if (this.cantidadTotal() === 0) return 'Falta elegir qué lleva';
     if (this.opcionPago() === 'abono' && !(this.abono() > 0)) return 'Falta el valor del abono';
+    if (this.opcionPago() === 'abono' && this.abono() > this.total()) return 'El abono es más que el total';
     return '';
   });
 
@@ -539,6 +563,13 @@ export class PedidoFormPage implements OnInit {
   /** Precio del pedido si se está editando (se respeta el precio pactado); si no, el del producto. */
   precio(productoId: string): number {
     return this.preciosGuardados()[productoId] ?? this.almacen.buscar('productos', productoId)?.precio ?? 0;
+  }
+
+  /** Solo si la tecla fue sobre la tarjeta, no sobre los botones − y +. */
+  tecla(productoId: string, evento: Event): void {
+    if (evento.target !== evento.currentTarget) return;
+    evento.preventDefault();
+    this.cambiarCantidad(productoId, this.cantidad(productoId) + 1);
   }
 
   cambiarCantidad(productoId: string, cantidad: number): void {
@@ -600,15 +631,18 @@ export class PedidoFormPage implements OnInit {
   async guardar(): Promise<void> {
     if (this.faltante() || this.guardando()) return;
     this.guardando.set(true);
+    this.errorGuardado.set('');
     try {
+      const registros: RegistrosLocales = {};
       let clienteId = this.clienteId();
       let nombreCliente = this.clienteElegido()?.nombre ?? '';
       if (!clienteId) {
-        const nuevo = await this.almacen.guardar('clientes', {
+        const nuevo = {
           id: nuevoId(),
           nombre: this.nuevoNombre().trim(),
           telefono: this.nuevoTelefono().trim() || null,
-        });
+        };
+        registros.clientes = [nuevo];
         clienteId = nuevo.id;
         nombreCliente = nuevo.nombre;
       }
@@ -623,7 +657,7 @@ export class PedidoFormPage implements OnInit {
         }));
 
       const existente = this.id() ? this.almacen.buscar('pedidos', this.id()!) : undefined;
-      const pedido = await this.almacen.guardar('pedidos', {
+      const pedido: Omit<Pedido, 'actualizadoEn' | 'eliminado'> = {
         id: existente?.id ?? nuevoId(),
         clienteId,
         fechaPedido: existente?.fechaPedido ?? hoy(),
@@ -631,31 +665,30 @@ export class PedidoFormPage implements OnInit {
         estado: existente?.estado ?? 'PENDIENTE',
         notas: this.notas().trim() || null,
         items,
-      });
-
-      if (existente) {
-        await this.acciones.avisar('Cambios guardados');
-        this.nav.back();
-        return;
-      }
+      };
+      registros.pedidos = [pedido];
 
       const montoPago = this.opcionPago() === 'todo' ? this.total() : this.opcionPago() === 'abono' ? this.abono() : 0;
       const pago =
-        montoPago > 0
-          ? await this.almacen.guardar('pagos', {
-              id: nuevoId(),
-              pedidoId: pedido.id,
-              monto: montoPago,
-              metodo: this.metodo(),
-              fecha: hoy(),
-              notas: null,
-            })
+        !existente && montoPago > 0
+          ? { id: nuevoId(), pedidoId: pedido.id, monto: montoPago, metodo: this.metodo(), fecha: hoy(), notas: null }
           : undefined;
+      if (pago) registros.pagos = [pago];
 
-      await this.acciones.avisar(`Pedido de ${primerNombre(nombreCliente)} guardado`, async () => {
-        if (pago) await this.almacen.eliminar('pagos', pago.id);
-        await this.almacen.eliminar('pedidos', pedido.id);
-      });
+      try {
+        await this.almacen.guardarVarios(registros);
+      } catch {
+        this.errorGuardado.set('No se pudo guardar el pedido. Intenta de nuevo.');
+        return;
+      }
+
+      if (existente) {
+        await this.acciones.avisar('Cambios guardados');
+      } else {
+        await this.acciones.avisar(`Pedido de ${primerNombre(nombreCliente)} guardado`, () =>
+          this.almacen.eliminarVarios({ pedidos: [pedido.id], pagos: pago ? [pago.id] : [] }),
+        );
+      }
       this.nav.back();
     } finally {
       this.guardando.set(false);

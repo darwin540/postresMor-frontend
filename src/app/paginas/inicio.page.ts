@@ -27,6 +27,7 @@ import { TarjetaPedidoComponent } from '../componentes/tarjeta-pedido.component'
 import type { Deudor } from '../datos/calculos';
 import { colorAvatar, dinero, enlaceWhatsapp, iniciales, primerNombre } from '../datos/formato';
 import { Negocio } from '../datos/negocio.service';
+import { Reloj } from '../datos/reloj.service';
 import { Sincronizador } from '../datos/sincronizador.service';
 
 const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -50,7 +51,7 @@ const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'num
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar>
-        <app-marca [titulo]="saludo()" [subtitulo]="fechaHoy" />
+        <app-marca [titulo]="saludo()" [subtitulo]="fechaHoy()" />
         <ion-buttons slot="end"><app-estado-sync /></ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -89,9 +90,12 @@ const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'num
         <a class="cifra" routerLink="/tabs/pedidos">
           <strong>{{ resumen().encargadas }}</strong><span>Encargadas</span>
         </a>
-        <a class="cifra" routerLink="/tabs/inventario" [class.falta]="resumen().disponibles < 0">
-          <strong>{{ resumen().disponibles < 0 ? -resumen().disponibles : resumen().disponibles }}</strong>
-          <span>{{ resumen().disponibles < 0 ? 'Faltan por hacer' : 'Libres' }}</span>
+        <a class="cifra" routerLink="/tabs/inventario" [class.falta]="resumen().faltan > 0">
+          <strong>{{ resumen().faltan || resumen().libres }}</strong>
+          <span>{{ resumen().faltan > 0 ? 'Faltan' : 'Libres' }}</span>
+          @if (resumen().faltan > 0 && resumen().libres > 0) {
+            <span class="sobran">{{ resumen().libres }} libres de otras</span>
+          }
         </a>
       </div>
       <div class="por-cobrar tarjeta">
@@ -137,7 +141,8 @@ const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'num
             role="button"
             tabindex="0"
             (click)="verCliente(d)"
-            (keydown.enter)="verCliente(d)"
+            (keydown.enter)="tecla(d, $event)"
+            (keydown.space)="tecla(d, $event)"
           >
             <div class="fila">
               <div class="avatar" [style.background]="colorAvatar(d.cliente.nombre)">
@@ -246,6 +251,10 @@ const fechaLarga = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'num
     .cifra.falta span {
       color: var(--pm-fucsia);
     }
+    .cifra.falta .sobran {
+      font-size: 0.72rem;
+      color: var(--ion-color-medium);
+    }
     .por-cobrar {
       display: flex;
       justify-content: space-between;
@@ -268,12 +277,13 @@ export class InicioPage {
   private readonly sync = inject(Sincronizador);
   private readonly hojas = inject(Hojas);
   private readonly router = inject(Router);
+  private readonly reloj = inject(Reloj);
 
   readonly resumen = this.negocio.resumen;
   readonly pendientes = computed(() => this.negocio.pedidos().filter((v) => v.pedido.estado === 'PENDIENTE'));
-  readonly fechaHoy = fechaLarga.format(new Date()).replace(/^./, (c) => c.toUpperCase());
+  readonly fechaHoy = computed(() => fechaLarga.format(this.reloj.ahora()).replace(/^./, (c) => c.toUpperCase()));
   readonly saludo = computed(() => {
-    const h = new Date().getHours();
+    const h = this.reloj.ahora().getHours();
     return h < 12 ? '¡Buenos días!' : h < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
   });
   readonly dinero = dinero;
@@ -292,6 +302,12 @@ export class InicioPage {
 
   verCliente(d: Deudor): void {
     void this.router.navigate(['/cliente', d.cliente.id]);
+  }
+
+  tecla(d: Deudor, evento: Event): void {
+    if (evento.target !== evento.currentTarget) return;
+    evento.preventDefault();
+    this.verCliente(d);
   }
 
   cobrar(d: Deudor, evento: Event): void {

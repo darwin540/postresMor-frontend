@@ -93,6 +93,16 @@ describe('calculos', () => {
     expect(resumen([], lista).porCobrar).toBe(90000);
   });
 
+  it('resumen: lo que sobra de un producto no tapa lo que falta de otro', () => {
+    const fila = (producto: Producto, hechas: number, encargadas: number) => ({
+      producto,
+      hechas,
+      encargadas,
+      disponibles: hechas - encargadas,
+    });
+    expect(resumen([fila(bolo, 1, 3), fila(pollo, 5, 1)], [])).toMatchObject({ faltan: 2, libres: 4 });
+  });
+
   it('repartirPago paga primero el pedido más antiguo', () => {
     const pedidos = [
       { id: 'nuevo', saldo: 45000, fecha: '2026-11-28' },
@@ -109,6 +119,12 @@ describe('calculos', () => {
     expect(repartirPago(50000, [{ id: 'a', saldo: 40000, fecha: '2026-11-20' }])).toEqual([
       { pedidoId: 'a', monto: 50000 },
     ]);
+  });
+
+  it('informeMes no cuenta como cobrado el pago de un pedido borrado', () => {
+    const borrado = { ...pedido('x', 'ana', 'ENTREGADO', [['bolo', 1, 40000]]), eliminado: true };
+    const pagos = [{ ...pago('x', 40000), fecha: '2026-11-12' }];
+    expect(informeMes([bolo], [borrado], pagos, '2026-11').cobrado).toBe(0);
   });
 
   it('informeMes suma ventas entregadas, cobrado por método y lo pendiente', () => {

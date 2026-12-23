@@ -17,6 +17,7 @@ import {
 
 import { MarcaComponent } from '../componentes/marca.component';
 import { Almacen } from '../datos/almacen.service';
+import { dinero } from '../datos/formato';
 import type { RegistroRechazado } from '../datos/modelos';
 import { Sincronizador } from '../datos/sincronizador.service';
 
@@ -60,7 +61,7 @@ const TEXTO_ESTADO = {
             label="Dirección"
             labelPlacement="stacked"
             type="url"
-            placeholder="https://postres-mor.onrender.com"
+            placeholder="https://tu-servidor.up.railway.app"
             [(ngModel)]="url"
           ></ion-input>
         </ion-item>
@@ -115,12 +116,18 @@ const TEXTO_ESTADO = {
       @if (almacen.cantidadRechazados() > 0) {
         <ion-list>
           <ion-list-header>
-            <ion-label>{{ almacen.cantidadRechazados() }} cambios no se pudieron enviar</ion-label>
+            <ion-label>
+              {{
+                almacen.cantidadRechazados() === 1
+                  ? '1 cambio sin respaldo'
+                  : almacen.cantidadRechazados() + ' cambios sin respaldo'
+              }}
+            </ion-label>
           </ion-list-header>
           @for (r of almacen.listaRechazados(); track r.coleccion + r.id) {
             <ion-item>
               <ion-label>
-                <h3>{{ r.coleccion }} · {{ r.id.slice(0, 8) }}</h3>
+                <h3>{{ describir(r) }}</h3>
                 <p>{{ r.motivo }}</p>
               </ion-label>
               <ion-button slot="end" fill="clear" size="small" (click)="reintentar(r)">Reintentar</ion-button>
@@ -182,6 +189,31 @@ export class AjustesPage {
     this.resultado.set(await this.sync.probar(this.sync.config()!));
     this.probando.set(false);
     void this.sync.sincronizar();
+  }
+
+  /** "Pago de $ 20.000 · Luis" en vez de un código. */
+  describir(r: RegistroRechazado): string {
+    const cliente = (id?: string) => (id && this.almacen.buscar('clientes', id)?.nombre) || 'cliente borrado';
+    switch (r.coleccion) {
+      case 'productos':
+        return `Producto: ${this.almacen.buscar('productos', r.id)?.nombre ?? 'borrado'}`;
+      case 'clientes':
+        return `Cliente: ${cliente(r.id)}`;
+      case 'pedidos':
+        return `Pedido de ${cliente(this.almacen.buscar('pedidos', r.id)?.clienteId)}`;
+      case 'pagos': {
+        const pago = this.almacen.buscar('pagos', r.id);
+        const pedido = pago && this.almacen.buscar('pedidos', pago.pedidoId);
+        return `Pago de ${dinero(pago?.monto ?? 0)} · ${cliente(pedido?.clienteId)}`;
+      }
+      case 'producciones': {
+        const m = this.almacen.buscar('producciones', r.id);
+        const producto = m && this.almacen.buscar('productos', m.productoId);
+        return `Inventario: ${m?.cantidad ?? ''} ${producto?.nombre ?? ''}`;
+      }
+      default:
+        return r.coleccion;
+    }
   }
 
   async reintentar(r: RegistroRechazado): Promise<void> {

@@ -24,7 +24,7 @@ import { arrowBackOutline, downloadOutline } from 'ionicons/icons';
 import { MarcaComponent } from '../componentes/marca.component';
 import { Almacen } from '../datos/almacen.service';
 import { informeMes } from '../datos/calculos';
-import { dinero } from '../datos/formato';
+import { celdaCsv, dinero } from '../datos/formato';
 
 function mesActual(): string {
   const d = new Date();
@@ -68,7 +68,7 @@ function mesesDisponibles(): string[] {
     <ion-header class="ion-no-border">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-button (click)="atras()"><ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon></ion-button>
+          <ion-button (click)="atras()" aria-label="Volver"><ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon></ion-button>
         </ion-buttons>
         <app-marca titulo="Informe" [subtitulo]="etiqueta()" />
       </ion-toolbar>
@@ -195,7 +195,7 @@ export class InformePage {
       `Por cobrar;${i.porCobrar}`,
       '',
       'Producto;Unidades;Ventas',
-      ...i.porProducto.map((p) => `${p.nombre};${p.unidades};${p.ventas}`),
+      ...i.porProducto.map((p) => [p.nombre, p.unidades, p.ventas].map(celdaCsv).join(';')),
       '',
       'Método;Monto',
       ...i.porMetodo.map((m) => `${m.nombre};${m.monto}`),

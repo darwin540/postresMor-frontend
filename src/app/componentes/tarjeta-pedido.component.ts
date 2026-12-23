@@ -8,6 +8,7 @@ import { Acciones } from '../datos/acciones.service';
 import { colorAvatar, dinero, fechaRelativa, iniciales } from '../datos/formato';
 import type { PedidoVista } from '../datos/negocio.service';
 import { Negocio } from '../datos/negocio.service';
+import { Reloj } from '../datos/reloj.service';
 
 import { Hojas } from './hojas.service';
 
@@ -25,7 +26,7 @@ const TONO_PASTILLA = {
   imports: [IonButton, IonIcon],
   template: `
     @let v = vista();
-    <div class="tarjeta tocable" role="button" tabindex="0" (click)="abrir()" (keydown.enter)="abrir()">
+    <div class="tarjeta tocable" role="button" tabindex="0" (click)="abrir()" (keydown.enter)="tecla($event)" (keydown.space)="tecla($event)">
       <div class="fila">
         @if (mostrarCliente()) {
           <div class="avatar" [style.background]="color()">{{ siglas() }}</div>
@@ -106,8 +107,9 @@ export class TarjetaPedidoComponent {
   private readonly negocio = inject(Negocio);
   private readonly acciones = inject(Acciones);
   private readonly hojas = inject(Hojas);
+  private readonly reloj = inject(Reloj);
 
-  readonly fecha = computed(() => fechaRelativa(this.vista().pedido.fechaEntrega));
+  readonly fecha = computed(() => fechaRelativa(this.vista().pedido.fechaEntrega, this.reloj.dia()));
   readonly tonoFecha = computed(() => TONO_PASTILLA[this.fecha().tono]);
   readonly siglas = computed(() => iniciales(this.vista().cliente?.nombre ?? '?'));
   readonly color = computed(() => colorAvatar(this.vista().cliente?.nombre ?? ''));
@@ -128,6 +130,13 @@ export class TarjetaPedidoComponent {
 
   abrir(): void {
     void this.router.navigate(['/pedido', this.vista().pedido.id]);
+  }
+
+  /** Solo si la tecla fue sobre la tarjeta, no sobre uno de sus botones. */
+  tecla(evento: Event): void {
+    if (evento.target !== evento.currentTarget) return;
+    evento.preventDefault();
+    this.abrir();
   }
 
   entregar(evento: Event): void {

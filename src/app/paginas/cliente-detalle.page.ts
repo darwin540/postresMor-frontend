@@ -211,7 +211,15 @@ export class ClienteDetallePage {
         // Solo se puede borrar un cliente sin pedidos, para no perder el historial de deudas.
         ...(sinPedidos ? [{ text: 'Eliminar', role: 'destructive' }] : []),
         { text: 'Cancelar', role: 'cancel' },
-        { text: 'Guardar', role: 'confirm' },
+        {
+          text: 'Guardar',
+          role: 'confirm',
+          handler: (v: { nombre: string }) => {
+            const listo = !!v.nombre?.trim();
+            alerta.message = listo ? '' : 'Escribe el nombre.';
+            return listo;
+          },
+        },
       ],
     });
     await alerta.present();

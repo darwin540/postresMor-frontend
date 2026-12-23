@@ -38,6 +38,7 @@ import {
 import { nombreMetodo } from '../datos/modelos';
 import type { Pago } from '../datos/modelos';
 import { Negocio } from '../datos/negocio.service';
+import { Reloj } from '../datos/reloj.service';
 
 @Component({
   selector: 'app-pedido-detalle',
@@ -64,7 +65,8 @@ import { Negocio } from '../datos/negocio.service';
       @if (vista(); as v) {
         <!-- Cliente -->
         <div class="tarjeta">
-          <div class="fila tocable" role="button" tabindex="0" (click)="verCliente()" (keydown.enter)="verCliente()">
+          <div class="fila tocable" role="button" tabindex="0" (click)="verCliente()" (keydown.enter)="verCliente()"
+            (keydown.space)="verCliente(); $event.preventDefault()">
             <div class="avatar grande" [style.background]="colorAvatar(v.cliente?.nombre ?? '')">
               {{ iniciales(v.cliente?.nombre ?? '?') }}
             </div>
@@ -79,7 +81,7 @@ import { Negocio } from '../datos/negocio.service';
                 <ion-icon slot="start" name="logo-whatsapp"></ion-icon>
                 {{ v.pedido.estado === 'PENDIENTE' ? 'Avisar que está listo' : 'WhatsApp' }}
               </ion-button>
-              <ion-button fill="outline" color="secondary" [href]="'tel:' + v.cliente?.telefono">
+              <ion-button fill="outline" color="secondary" [href]="'tel:' + v.cliente?.telefono" aria-label="Llamar">
                 <ion-icon slot="icon-only" name="call-outline"></ion-icon>
               </ion-button>
             </div>
@@ -93,13 +95,19 @@ import { Negocio } from '../datos/negocio.service';
           <div class="paso" [class.hecho]="entregado()">
             <span>{{ entregado() ? '✓' : '2' }}</span>Entregado
           </div>
-          <div class="linea" [class.hecha]="v.saldo === 0"></div>
-          <div class="paso" [class.hecho]="v.saldo === 0">
-            <span>{{ v.saldo === 0 ? '✓' : '3' }}</span>Pagado
+          @let pagadoCompleto = v.saldo === 0 && v.pedido.estado !== 'CANCELADO';
+          <div class="linea" [class.hecha]="pagadoCompleto"></div>
+          <div class="paso" [class.hecho]="pagadoCompleto">
+            <span>{{ pagadoCompleto ? '✓' : '3' }}</span>Pagado
           </div>
         </div>
         @if (v.pedido.estado === 'CANCELADO') {
-          <p class="cancelado">Este pedido está cancelado.</p>
+          <p class="cancelado">
+            Este pedido está cancelado.
+            @if (v.pagado > 0) {
+              Recibiste {{ dinero(v.pagado) }}: si devolviste la plata, borra el pago aquí abajo.
+            }
+          </p>
         }
 
         <!-- Qué lleva -->
@@ -334,11 +342,12 @@ export class PedidoDetallePage {
   private readonly alertas = inject(AlertController);
   private readonly hojaAcciones = inject(ActionSheetController);
   private readonly router = inject(Router);
+  private readonly reloj = inject(Reloj);
 
   readonly vista = computed(() => this.negocio.pedidos().find((v) => v.pedido.id === this.id()));
   readonly pagos = computed(() => this.negocio.pagosDe(this.id()));
   readonly entregado = computed(() => this.vista()?.pedido.estado === 'ENTREGADO');
-  readonly fecha = computed(() => fechaRelativa(this.vista()?.pedido.fechaEntrega));
+  readonly fecha = computed(() => fechaRelativa(this.vista()?.pedido.fechaEntrega, this.reloj.dia()));
   readonly porcentaje = computed(() => {
     const v = this.vista();
     return v && v.total > 0 ? Math.min(100, (v.pagado / v.total) * 100) : 0;
@@ -417,12 +426,19 @@ export class PedidoDetallePage {
   }
 
   async borrarPedido(): Promise<void> {
-    if (await this.confirmar('¿Eliminar este pedido? Desaparece de las listas y del inventario.')) {
-      const pedido = this.vista()!.pedido;
-      await this.almacen.eliminar('pedidos', pedido.id);
+    const pedido = this.vista()?.pedido;
+    if (!pedido) return;
+    const pagado = this.vista()!.pagado;
+    const aviso = pagado > 0 ? ` También se borran sus pagos (${dinero(pagado)}) y dejan de contar en el informe.` : '';
+    if (await this.confirmar(`¿Eliminar este pedido? Desaparece de las listas y del inventario.${aviso}`)) {
+      const pagos = this.pagos();
+      await this.almacen.eliminarVarios({ pedidos: [pedido.id], pagos: pagos.map((p) => p.id) });
       await this.router.navigateByUrl('/tabs/pedidos', { replaceUrl: true });
       await this.acciones.avisar('Pedido eliminado', () =>
-        this.almacen.guardar('pedidos', { ...pedido, eliminado: false }),
+        this.almacen.guardarVarios({
+          pedidos: [{ ...pedido, eliminado: false }],
+          pagos: pagos.map((p) => ({ ...p, eliminado: false })),
+        }),
       );
     }
   }

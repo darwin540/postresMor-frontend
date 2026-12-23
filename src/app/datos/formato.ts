@@ -1,16 +1,16 @@
 const dos = (n: number) => String(n).padStart(2, '0');
 
-const aTexto = (d: Date) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+export const fechaTexto = (d: Date): string => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
 
 /** Fecha local de hoy en formato YYYY-MM-DD (sin desfase por zona horaria). */
 export function hoy(): string {
-  return aTexto(new Date());
+  return fechaTexto(new Date());
 }
 
 /** Fecha local dentro de `dias` días, en formato YYYY-MM-DD. */
 export function enDias(dias: number, desde = new Date()): string {
   const d = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate() + dias);
-  return aTexto(d);
+  return fechaTexto(d);
 }
 
 const formatoDinero = new Intl.NumberFormat('es-CO', {
@@ -77,6 +77,12 @@ export function numeroWhatsapp(telefono: string): string {
 /** Enlace de WhatsApp con mensaje listo para enviar. */
 export function enlaceWhatsapp(telefono: string, mensaje: string): string {
   return `https://wa.me/${numeroWhatsapp(telefono)}?text=${encodeURIComponent(mensaje)}`;
+}
+
+/** Un valor para una celda de CSV separado por ";": entre comillas si trae separadores, comillas o saltos. */
+export function celdaCsv(valor: string | number): string {
+  const texto = String(valor);
+  return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
 export function primerNombre(nombre: string): string {

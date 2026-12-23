@@ -59,10 +59,10 @@ const sinTildes = (s: string) =>
       <ion-toolbar>
         <ion-segment [value]="filtroActual()" (ionChange)="filtroActual.set($any($event.detail.value))">
           <ion-segment-button value="PENDIENTE">
-            <ion-label>Por entregar ({{ cuenta().PENDIENTE }})</ion-label>
+            <ion-label>Entregar ({{ cuenta().PENDIENTE }})</ion-label>
           </ion-segment-button>
           <ion-segment-button value="POR_COBRAR">
-            <ion-label>Por cobrar ({{ cuenta().POR_COBRAR }})</ion-label>
+            <ion-label>Cobrar ({{ cuenta().POR_COBRAR }})</ion-label>
           </ion-segment-button>
           <ion-segment-button value="TODOS"><ion-label>Todos</ion-label></ion-segment-button>
         </ion-segment>
@@ -107,6 +107,9 @@ const sinTildes = (s: string) =>
     }
     ion-segment-button {
       font-size: 0.82rem;
+      letter-spacing: 0;
+      --padding-start: 4px;
+      --padding-end: 4px;
     }
   `,
 })

@@ -76,22 +76,19 @@ export class Acciones {
       .pedidos()
       .filter((v) => v.pedido.clienteId === clienteId)
       .map((v) => ({ id: v.pedido.id, saldo: v.saldo, fecha: v.pedido.fechaEntrega ?? v.pedido.fechaPedido }));
-    const ids: string[] = [];
-    for (const parte of repartirPago(monto, pedidos)) {
-      const pago = await this.almacen.guardar('pagos', {
-        id: nuevoId(),
-        pedidoId: parte.pedidoId,
-        monto: parte.monto,
-        metodo,
-        fecha: hoy(),
-        notas: null,
-      });
-      ids.push(pago.id);
-    }
-    if (ids.length === 0) return;
-    await this.avisar(`Pago de ${dinero(monto)} guardado`, async () => {
-      for (const id of ids) await this.almacen.eliminar('pagos', id);
-    });
+    const pagos = repartirPago(monto, pedidos).map((parte) => ({
+      id: nuevoId(),
+      pedidoId: parte.pedidoId,
+      monto: parte.monto,
+      metodo,
+      fecha: hoy(),
+      notas: null,
+    }));
+    if (pagos.length === 0) return;
+    await this.almacen.guardarVarios({ pagos });
+    await this.avisar(`Pago de ${dinero(monto)} guardado`, () =>
+      this.almacen.eliminarVarios({ pagos: pagos.map((pago) => pago.id) }),
+    );
   }
 
   async vibrar(): Promise<void> {
